@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#7657d5">
+<title>Мои финансы</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f3fa;color:#29263a;font-family:Arial,sans-serif}
+header{background:linear-gradient(135deg,#7657d5,#a77be8);color:white;padding:25px 20px 30px;border-radius:0 0 25px 25px}
+header h1{margin:0 0 20px;font-size:25px}
+.balance{font-size:30px;font-weight:bold;margin:8px 0}
+.small{font-size:13px;opacity:.85}
+main{padding:18px;max-width:650px;margin:auto}
+.summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:-5px}
+.card{background:white;border-radius:17px;padding:17px;box-shadow:0 3px 12px #29263a10}
+.card .emoji{font-size:25px}
+.card p{color:#777;margin:8px 0 5px;font-size:14px}
+.card strong{font-size:19px}
+h2{font-size:19px;margin:24px 0 13px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.action{border:0;border-radius:15px;padding:17px;background:white;font-size:15px;color:#40365e;text-align:left}
+.action span{font-size:24px;display:block;margin-bottom:8px}
+nav{position:fixed;bottom:0;left:0;right:0;background:white;display:flex;justify-content:space-around;padding:12px 3px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -3px 15px #29263a12}
+nav button{border:0;background:none;color:#777;font-size:11px}
+nav span{display:block;font-size:21px;margin-bottom:4px}
+footer{height:80px}
+</style>
+</head>
+<body>
+<header>
+<h1>💜 Мои финансы</h1>
+<div class="small">Мой общий баланс</div>
+<div class="balance">0 ₽</div>
+<div class="small">Доходы: 0 ₽　 Расходы: 0 ₽</div>
+</header>
+<main>
+<div class="summary">
+<div class="card"><div class="emoji">💳</div><p>Мои счета</p><strong>0 ₽</strong></div>
+<div class="card"><div class="emoji">📅</div><p>Платежи</p><strong>0 ₽</strong></div>
+<div class="card"><div class="emoji">🎯</div><p>Накопления</p><strong>0 ₽</strong></div>
+<div class="card"><div class="emoji">🛍️</div><p>Покупки</p><strong>0 товаров</strong></div>
+</div>
+<h2>Быстрые действия</h2>
+<div class="actions">
+<button class="action"><span>➕</span>Добавить доход</button>
+<button class="action"><span>➖</span>Добавить расход</button>
+<button class="action"><span>🔄</span>Перевод между счетами</button>
+<button class="action"><span>📊</span>Мой бюджет</button>
+</div>
+<h2>Мои финансы под контролем 💜</h2>
+<div class="card">
+<p>Здесь появятся последние операции, предстоящие платежи и финансовый прогноз.</p>
+</div>
+<footer></footer>
+</main>
+<nav>
+<button><span>🏠</span>Обзор</button>
+<button><span>📅</span>Календарь</button>
+<button><span>💸</span>Операции</button>
+<button><span>📊</span>Аналитика</button>
+<button><span>🛒</span>Покупки</button>
+</nav>
+</body>
+</html>
