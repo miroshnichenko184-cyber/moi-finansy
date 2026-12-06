@@ -1,66 +1,672 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#7657d5">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#6750a4">
 <title>Мои финансы</title>
 <style>
+:root{--purple:#6750a4;--light:#f4f1fb;--ink:#282433;--muted:#777184;--green:#21865b;--red:#c34d5a;--line:#e8e3ef;--white:#fff}
 *{box-sizing:border-box}
-body{margin:0;background:#f5f3fa;color:#29263a;font-family:Arial,sans-serif}
-header{background:linear-gradient(135deg,#7657d5,#a77be8);color:white;padding:25px 20px 30px;border-radius:0 0 25px 25px}
-header h1{margin:0 0 20px;font-size:25px}
-.balance{font-size:30px;font-weight:bold;margin:8px 0}
-.small{font-size:13px;opacity:.85}
-main{padding:18px;max-width:650px;margin:auto}
-.summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:-5px}
-.card{background:white;border-radius:17px;padding:17px;box-shadow:0 3px 12px #29263a10}
-.card .emoji{font-size:25px}
-.card p{color:#777;margin:8px 0 5px;font-size:14px}
-.card strong{font-size:19px}
-h2{font-size:19px;margin:24px 0 13px}
-.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.action{border:0;border-radius:15px;padding:17px;background:white;font-size:15px;color:#40365e;text-align:left}
-.action span{font-size:24px;display:block;margin-bottom:8px}
-nav{position:fixed;bottom:0;left:0;right:0;background:white;display:flex;justify-content:space-around;padding:12px 3px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -3px 15px #29263a12}
-nav button{border:0;background:none;color:#777;font-size:11px}
-nav span{display:block;font-size:21px;margin-bottom:4px}
-footer{height:80px}
+body{margin:0;background:#f7f6fa;color:var(--ink);font-family:Arial,sans-serif}
+header{background:linear-gradient(120deg,#6750a4,#9675d5);color:white;padding:22px 18px 18px}
+header h1{margin:0 0 6px;font-size:25px}
+header p{margin:0;opacity:.9;font-size:14px}
+main{max-width:900px;margin:auto;padding:14px}
+.balance{background:white;border-radius:18px;padding:18px;margin:0 0 14px;box-shadow:0 3px 14px #30204a12}
+.balance small{color:var(--muted)}
+.balance strong{display:block;font-size:30px;margin:7px 0}
+.summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.summary div{background:var(--light);padding:12px;border-radius:12px}
+.summary b{display:block;margin-top:5px;font-size:18px}
+nav{display:flex;gap:8px;overflow-x:auto;padding:5px 0 13px}
+nav button{white-space:nowrap;border:0;border-radius:20px;padding:10px 14px;background:#ebe6f5;color:#51456c;font-weight:bold}
+nav button.active{background:var(--purple);color:white}
+.panel{display:none;background:white;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 3px 14px #30204a0d}
+.panel.active{display:block}
+h2{font-size:19px;margin:0 0 14px}
+h3{font-size:16px;margin:16px 0 9px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.field{margin-bottom:11px}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:white;font-size:15px;color:var(--ink)}
+button.primary{background:var(--purple);color:white;border:0;border-radius:11px;padding:12px 16px;font-weight:bold}
+button.secondary{background:#eee9f6;color:#51456c;border:0;border-radius:10px;padding:10px 13px}
+button.danger{background:#fff0f1;color:var(--red);border:0;border-radius:9px;padding:8px 10px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.item{border:1px solid var(--line);border-radius:12px;padding:12px;margin:9px 0;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.item small{display:block;color:var(--muted);margin-top:4px}
+.amount{font-weight:bold;white-space:nowrap}
+.income{color:var(--green)}.expense{color:var(--red)}
+.empty{color:var(--muted);font-size:14px;padding:12px 0}
+.statcards{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.statcards div{background:var(--light);border-radius:12px;padding:12px}
+.statcards b{display:block;font-size:18px;margin-top:6px}
+.progress{height:9px;background:#eeeaf3;border-radius:8px;overflow:hidden;margin:8px 0}
+.progress span{display:block;height:100%;background:#8c70c9;width:0}
+.checkline{display:flex;align-items:center;gap:9px}
+.checkline input{width:auto}
+.shop-done{text-decoration:line-through;color:#999}
+footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
+@media(max-width:520px){main{padding:10px}.grid{grid-template-columns:1fr}.balance strong{font-size:26px}}
 </style>
 </head>
 <body>
 <header>
 <h1>💜 Мои финансы</h1>
-<div class="small">Мой общий баланс</div>
-<div class="balance">0 ₽</div>
-<div class="small">Доходы: 0 ₽　 Расходы: 0 ₽</div>
+<p>Личный помощник для учёта денег и покупок</p>
 </header>
 <main>
+<section class="balance">
+<small>Общий остаток на счетах</small>
+<strong id="totalBalance">0 ₽</strong>
 <div class="summary">
-<div class="card"><div class="emoji">💳</div><p>Мои счета</p><strong>0 ₽</strong></div>
-<div class="card"><div class="emoji">📅</div><p>Платежи</p><strong>0 ₽</strong></div>
-<div class="card"><div class="emoji">🎯</div><p>Накопления</p><strong>0 ₽</strong></div>
-<div class="card"><div class="emoji">🛍️</div><p>Покупки</p><strong>0 товаров</strong></div>
+<div>Доходы за месяц<b id="monthIncome" class="income">0 ₽</b></div>
+<div>Расходы за месяц<b id="monthExpense" class="expense">0 ₽</b></div>
 </div>
-<h2>Быстрые действия</h2>
-<div class="actions">
-<button class="action"><span>➕</span>Добавить доход</button>
-<button class="action"><span>➖</span>Добавить расход</button>
-<button class="action"><span>🔄</span>Перевод между счетами</button>
-<button class="action"><span>📊</span>Мой бюджет</button>
-</div>
-<h2>Мои финансы под контролем 💜</h2>
-<div class="card">
-<p>Здесь появятся последние операции, предстоящие платежи и финансовый прогноз.</p>
-</div>
-<footer></footer>
-</main>
-<nav>
-<button><span>🏠</span>Обзор</button>
-<button><span>📅</span>Календарь</button>
-<button><span>💸</span>Операции</button>
-<button><span>📊</span>Аналитика</button>
-<button><span>🛒</span>Покупки</button>
+</section>
+
+<nav id="menu">
+<button class="active" data-tab="home">Главная</button>
+<button data-tab="operations">Операции</button>
+<button data-tab="accounts">Счета</button>
+<button data-tab="budgets">Бюджеты</button>
+<button data-tab="debts">Долги</button>
+<button data-tab="loans">Кредиты</button>
+<button data-tab="payments">Платежи</button>
+<button data-tab="goals">Цели</button>
+<button data-tab="shopping">Покупки</button>
+<button data-tab="reports">Отчёты</button>
+<button data-tab="backup">Сохранение</button>
 </nav>
+
+<section class="panel active" id="home">
+<h2>Обзор финансов</h2>
+<div class="statcards">
+<div>Мои счета<b id="homeAccounts">0</b></div>
+<div>Операции<b id="homeOperations">0</b></div>
+<div>Активные долги<b id="homeDebts">0</b></div>
+<div>Финансовые цели<b id="homeGoals">0</b></div>
+</div>
+<h3>Последние операции</h3>
+<div id="recentOperations" class="empty">Операций пока нет</div>
+</section>
+
+<section class="panel" id="operations">
+<h2>Доходы и расходы</h2>
+<div class="grid">
+<div class="field"><label>Тип операции</label><select id="opType"><option value="expense">Расход</option><option value="income">Доход</option></select></div>
+<div class="field"><label>Сумма, ₽</label><input id="opAmount" type="number" min="0" step="0.01" placeholder="Например, 1500"></div>
+</div>
+<div class="grid">
+<div class="field"><label>Категория</label><select id="opCategory"><option>Продукты</option><option>Дом и быт</option><option>Транспорт</option><option>Здоровье</option><option>Одежда</option><option>Развлечения</option><option>Коммунальные услуги</option><option>Зарплата — аванс</option><option>Зарплата — основная</option><option>Дополнительный доход</option><option>Другое</option></select></div>
+<div class="field"><label>Счёт</label><select id="opAccount"></select></div>
+</div>
+<div class="field"><label>Дата</label><input id="opDate" type="date"></div>
+<div class="field"><label>Комментарий</label><input id="opNote" placeholder="Необязательно"></div>
+<button class="primary" id="addOperation">Добавить операцию</button>
+<h3>История операций</h3>
+<div id="operationList" class="empty">Операций пока нет</div>
+</section>
+
+<section class="panel" id="accounts">
+<h2>Мои счета</h2>
+<div class="field"><label>Название счёта</label><input id="accountName" placeholder="Например, Наличные или Карта"></div>
+<div class="field"><label>Начальный остаток, ₽</label><input id="accountBalance" type="number" step="0.01" placeholder="0"></div>
+<button class="primary" id="addAccount">Добавить счёт</button>
+<h3>Перевод между счетами</h3>
+<div class="grid">
+<div class="field"><label>Откуда</label><select id="transferFrom"></select></div>
+<div class="field"><label>Куда</label><select id="transferTo"></select></div>
+</div>
+<div class="field"><label>Сумма, ₽</label><input id="transferAmount" type="number" min="0" step="0.01"></div>
+<button class="secondary" id="makeTransfer">Перевести</button>
+<h3>Список счетов</h3>
+<div id="accountList" class="empty">Счета пока не добавлены</div>
+</section>
+
+<section class="panel" id="budgets">
+<h2>Бюджеты по категориям</h2>
+<div class="grid">
+<div class="field"><label>Период</label><select id="budgetPeriod"><option value="month">Месяц</option><option value="year">Год</option></select></div>
+<div class="field"><label>Категория</label><select id="budgetCategory"><option>Продукты</option><option>Дом и быт</option><option>Транспорт</option><option>Здоровье</option><option>Одежда</option><option>Развлечения</option><option>Коммунальные услуги</option><option>Другое</option></select></div>
+</div>
+<div class="field"><label>Плановый бюджет, ₽</label><input id="budgetAmount" type="number" min="0" step="0.01"></div>
+<button class="primary" id="addBudget">Установить бюджет</button>
+<h3>Мои бюджеты</h3>
+<div id="budgetList" class="empty">Бюджеты пока не заданы</div>
+</section>
+
+<section class="panel" id="debts">
+<h2>Учёт долгов</h2>
+<div class="grid">
+<div class="field"><label>Направление</label><select id="debtDirection"><option value="theyOwe">Мне должны</option><option value="iOwe">Я должна</option></select></div>
+<div class="field"><label>Кто / кому</label><input id="debtPerson" placeholder="Имя человека"></div>
+</div>
+<div class="grid">
+<div class="field"><label>Сумма, ₽</label><input id="debtAmount" type="number" min="0" step="0.01"></div>
+<div class="field"><label>Дата</label><input id="debtDate" type="date"></div>
+</div>
+<div class="field"><label>Вернуть до</label><input id="debtDue" type="date"></div>
+<div class="field"><label>Комментарий</label><input id="debtNote"></div>
+<button class="primary" id="addDebt">Добавить долг</button>
+<h3>Мои долги</h3>
+<div id="debtList" class="empty">Долгов пока нет</div>
+</section>
+
+<section class="panel" id="loans">
+<h2>Кредиты и ипотека</h2>
+<div class="grid">
+<div class="field"><label>Название</label><input id="loanName" placeholder="Например, ипотека"></div>
+<div class="field"><label>Банк</label><input id="loanBank" placeholder="Название банка"></div>
+</div>
+<div class="grid">
+<div class="field"><label>Остаток долга, ₽</label><input id="loanBalance" type="number" min="0"></div>
+<div class="field"><label>Ежемесячный платёж, ₽</label><input id="loanPayment" type="number" min="0"></div>
+</div>
+<div class="field"><label>Дата следующего платежа</label><input id="loanDue" type="date"></div>
+<button class="primary" id="addLoan">Добавить кредит</button>
+<div id="loanList" class="empty">Кредитов пока нет</div>
+</section>
+
+<section class="panel" id="payments">
+<h2>Регулярные платежи</h2>
+<div class="grid">
+<div class="field"><label>Название платежа</label><input id="paymentName" placeholder="Например, интернет"></div>
+<div class="field"><label>Сумма, ₽</label><input id="paymentAmount" type="number" min="0"></div>
+</div>
+<div class="grid">
+<div class="field"><label>Периодичность</label><select id="paymentPeriod"><option>Ежемесячно</option><option>Еженедельно</option><option>Ежегодно</option></select></div>
+<div class="field"><label>Следующая дата</label><input id="paymentDate" type="date"></div>
+</div>
+<button class="primary" id="addPayment">Добавить платёж</button>
+<div id="paymentList" class="empty">Регулярных платежей пока нет</div>
+</section>
+
+<section class="panel" id="goals">
+<h2>Финансовые цели</h2>
+<div class="field"><label>Название цели</label><input id="goalName" placeholder="Например, отпуск"></div>
+<div class="grid">
+<div class="field"><label>Нужно накопить, ₽</label><input id="goalTarget" type="number" min="0"></div>
+<div class="field"><label>Первоначальное пополнение, ₽</label><input id="goalSaved" type="number" min="0" value="0"></div>
+</div>
+<button class="primary" id="addGoal">Добавить цель</button>
+<h3>Мои цели</h3>
+<div id="goalList" class="empty">Целей пока нет</div>
+</section>
+
+<section class="panel" id="shopping">
+<h2>🛒 Список покупок</h2>
+<div class="grid">
+<div class="field"><label>Что купить</label><input id="shopName" placeholder="Например, молоко"></div>
+<div class="field"><label>Количество</label><input id="shopQty" placeholder="Например, 2 шт."></div>
+</div>
+<div class="field"><label>Цена за всё, ₽ (необязательно)</label><input id="shopPrice" type="number" min="0" step="0.01"></div>
+<button class="primary" id="addShopping">Добавить в список</button>
+<div id="shoppingList" class="empty">Список покупок пуст</div>
+</section>
+
+<section class="panel" id="reports">
+<h2>Отчёты</h2>
+<div class="statcards">
+<div>Доходы за всё время<b id="allIncome">0 ₽</b></div>
+<div>Расходы за всё время<b id="allExpense">0 ₽</b></div>
+</div>
+<h3>Расходы по категориям</h3>
+<div id="categoryReport" class="empty">Пока нет данных</div>
+</section>
+
+<section class="panel" id="backup">
+<h2>Сохранение данных</h2>
+<p>Данные приложения сохраняются в памяти браузера на этом устройстве.</p>
+<button class="primary" id="exportData">Скачать резервную копию</button>
+<div class="field" style="margin-top:14px"><label>Восстановить данные из копии</label><input id="importFile" type="file" accept=".json,application/json"></div>
+<button class="secondary" id="importData">Восстановить копию</button>
+<p class="empty">Важно: резервная копия помогает перенести данные на другое устройство.</p>
+</section>
+</main>
+<footer>Мои финансы · личное приложение</footer>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#6750a4">
+<title>Мои финансы</title>
+<style>
+:root{--purple:#6750a4;--light:#f4f1fb;--ink:#282433;--muted:#777184;--green:#21865b;--red:#c34d5a;--line:#e8e3ef;--white:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:#f7f6fa;color:var(--ink);font-family:Arial,sans-serif}
+header{background:linear-gradient(120deg,#6750a4,#9675d5);color:white;padding:22px 18px 18px}
+header h1{margin:0 0 6px;font-size:25px}
+header p{margin:0;opacity:.9;font-size:14px}
+main{max-width:900px;margin:auto;padding:14px}
+.balance{background:white;border-radius:18px;padding:18px;margin:0 0 14px;box-shadow:0 3px 14px #30204a12}
+.balance small{color:var(--muted)}
+.balance strong{display:block;font-size:30px;margin:7px 0}
+.summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.summary div{background:var(--light);padding:12px;border-radius:12px}
+.summary b{display:block;margin-top:5px;font-size:18px}
+nav{display:flex;gap:8px;overflow-x:auto;padding:5px 0 13px}
+nav button{white-space:nowrap;border:0;border-radius:20px;padding:10px 14px;background:#ebe6f5;color:#51456c;font-weight:bold}
+nav button.active{background:var(--purple);color:white}
+.panel{display:none;background:white;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 3px 14px #30204a0d}
+.panel.active{display:block}
+h2{font-size:19px;margin:0 0 14px}
+h3{font-size:16px;margin:16px 0 9px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.field{margin-bottom:11px}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:white;font-size:15px;color:var(--ink)}
+button.primary{background:var(--purple);color:white;border:0;border-radius:11px;padding:12px 16px;font-weight:bold}
+button.secondary{background:#eee9f6;color:#51456c;border:0;border-radius:10px;padding:10px 13px}
+button.danger{background:#fff0f1;color:var(--red);border:0;border-radius:9px;padding:8px 10px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.item{border:1px solid var(--line);border-radius:12px;padding:12px;margin:9px 0;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.item small{display:block;color:var(--muted);margin-top:4px}
+.amount{font-weight:bold;white-space:nowrap}
+.income{color:var(--green)}.expense{color:var(--red)}
+.empty{color:var(--muted);font-size:14px;padding:12px 0}
+.statcards{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.statcards div{background:var(--light);border-radius:12px;padding:12px}
+.statcards b{display:block;font-size:18px;margin-top:6px}
+.progress{height:9px;background:#eeeaf3;border-radius:8px;overflow:hidden;margin:8px 0}
+.progress span{display:block;height:100%;background:#8c70c9;width:0}
+.checkline{display:flex;align-items:center;gap:9px}
+.checkline input{width:auto}
+.shop-done{text-decoration:line-through;color:#999}
+footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
+@media(max-width:520px){main{padding:10px}.grid{grid-template-columns:1fr}.balance strong{font-size:26px}}
+</style>
+</head>
+<body>
+<header>
+<h1>💜 Мои финансы</h1>
+<p>Личный помощник для учёта денег и покупок</p>
+</header>
+<main>
+<section class="balance">
+<small>Общий остаток на счетах</small>
+<strong id="totalBalance">0 ₽</strong>
+<div class="summary">
+<div>Доходы за месяц<b id="monthIncome" class="income">0 ₽</b></div>
+<div>Расходы за месяц<b id="monthExpense" class="expense">0 ₽</b></div>
+</div>
+</section>
+
+<nav id="menu">
+<button class="active" data-tab="home">Главная</button>
+<button data-tab="operations">Операции</button>
+<button data-tab="accounts">Счета</button>
+<button data-tab="budgets">Бюджеты</button>
+<button data-tab="debts">Долги</button>
+<button data-tab="loans">Кредиты</button>
+<button data-tab="payments">Платежи</button>
+<button data-tab="goals">Цели</button>
+<button data-tab="shopping">Покупки</button>
+<button data-tab="reports">Отчёты</button>
+<button data-tab="backup">Сохранение</button>
+</nav>
+
+<section class="panel active" id="home">
+<h2>Обзор финансов</h2>
+<div class="statcards">
+<div>Мои счета<b id="homeAccounts">0</b></div>
+<div>Операции<b id="homeOperations">0</b></div>
+<div>Активные долги<b id="homeDebts">0</b></div>
+<div>Финансовые цели<b id="homeGoals">0</b></div>
+</div>
+<h3>Последние операции</h3>
+<div id="recentOperations" class="empty">Операций пока нет</div>
+</section>
+
+<section class="panel" id="operations">
+<h2>Доходы и расходы</h2>
+<div class="grid">
+<div class="field"><label>Тип операции</label><select id="opType"><option value="expense">Расход</option><option value="income">Доход</option></select></div>
+<div class="field"><label>Сумма, ₽</label><input id="opAmount" type="number" min="0" step="0.01" placeholder="Например, 1500"></div>
+</div>
+<div class="grid">
+<div class="field"><label>Категория</label><select id="opCategory"><option>Продукты</option><option>Дом и быт</option><option>Транспорт</option><option>Здоровье</option><option>Одежда</option><option>Развлечения</option><option>Коммунальные услуги</option><option>Зарплата — аванс</option><option>Зарплата — основная</option><option>Дополнительный доход</option><option>Другое</option></select></div>
+<div class="field"><label>Счёт</label><select id="opAccount"></select></div>
+</div>
+<div class="field"><label>Дата</label><input id="opDate" type="date"></div>
+<div class="field"><label>Комментарий</label><input id="opNote" placeholder="Необязательно"></div>
+<button class="primary" id="addOperation">Добавить операцию</button>
+<h3>История операций</h3>
+<div id="operationList" class="empty">Операций пока нет</div>
+</section>
+
+<section class="panel" id="accounts">
+<h2>Мои счета</h2>
+<div class="field"><label>Название счёта</label><input id="accountName" placeholder="Например, Наличные или Карта"></div>
+<div class="field"><label>Начальный остаток, ₽</label><input id="accountBalance" type="number" step="0.01" placeholder="0"></div>
+<button class="primary" id="addAccount">Добавить счёт</button>
+<h3>Перевод между счетами</h3>
+<div class="grid">
+<div class="field"><label>Откуда</label><select id="transferFrom"></select></div>
+<div class="field"><label>Куда</label><select id="transferTo"></select></div>
+</div>
+<div class="field"><label>Сумма, ₽</label><input id="transferAmount" type="number" min="0" step="0.01"></div>
+<button class="secondary" id="makeTransfer">Перевести</button>
+<h3>Список счетов</h3>
+<div id="accountList" class="empty">Счета пока не добавлены</div>
+</section>
+
+<section class="panel" id="budgets">
+<h2>Бюджеты по категориям</h2>
+<div class="grid">
+<div class="field"><label>Период</label><select id="budgetPeriod"><option value="month">Месяц</option><option value="year">Год</option></select></div>
+<div class="field"><label>Категория</label><select id="budgetCategory"><option>Продукты</option><option>Дом и быт</option><option>Транспорт</option><option>Здоровье</option><option>Одежда</option><option>Развлечения</option><option>Коммунальные услуги</option><option>Другое</option></select></div>
+</div>
+<div class="field"><label>Плановый бюджет, ₽</label><input id="budgetAmount" type="number" min="0" step="0.01"></div>
+<button class="primary" id="addBudget">Установить бюджет</button>
+<h3>Мои бюджеты</h3>
+<div id="budgetList" class="empty">Бюджеты пока не заданы</div>
+</section>
+
+<section class="panel" id="debts">
+<h2>Учёт долгов</h2>
+<div class="grid">
+<div class="field"><label>Направление</label><select id="debtDirection"><option value="theyOwe">Мне должны</option><option value="iOwe">Я должна</option></select></div>
+<div class="field"><label>Кто / кому</label><input id="debtPerson" placeholder="Имя человека"></div>
+</div>
+<div class="grid">
+<div class="field"><label>Сумма, ₽</label><input id="debtAmount" type="number" min="0" step="0.01"></div>
+<div class="field"><label>Дата</label><input id="debtDate" type="date"></div>
+</div>
+<div class="field"><label>Вернуть до</label><input id="debtDue" type="date"></div>
+<div class="field"><label>Комментарий</label><input id="debtNote"></div>
+<button class="primary" id="addDebt">Добавить долг</button>
+<h3>Мои долги</h3>
+<div id="debtList" class="empty">Долгов пока нет</div>
+</section>
+
+<section class="panel" id="loans">
+<h2>Кредиты и ипотека</h2>
+<div class="grid">
+<div class="field"><label>Название</label><input id="loanName" placeholder="Например, ипотека"></div>
+<div class="field"><label>Банк</label><input id="loanBank" placeholder="Название банка"></div>
+</div>
+<div class="grid">
+<div class="field"><label>Остаток долга, ₽</label><input id="loanBalance" type="number" min="0"></div>
+<div class="field"><label>Ежемесячный платёж, ₽</label><input id="loanPayment" type="number" min="0"></div>
+</div>
+<div class="field"><label>Дата следующего платежа</label><input id="loanDue" type="date"></div>
+<button class="primary" id="addLoan">Добавить кредит</button>
+<div id="loanList" class="empty">Кредитов пока нет</div>
+</section>
+
+<section class="panel" id="payments">
+<h2>Регулярные платежи</h2>
+<div class="grid">
+<div class="field"><label>Название платежа</label><input id="paymentName" placeholder="Например, интернет"></div>
+<div class="field"><label>Сумма, ₽</label><input id="paymentAmount" type="number" min="0"></div>
+</div>
+<div class="grid">
+<div class="field"><label>Периодичность</label><select id="paymentPeriod"><option>Ежемесячно</option><option>Еженедельно</option><option>Ежегодно</option></select></div>
+<div class="field"><label>Следующая дата</label><input id="paymentDate" type="date"></div>
+</div>
+<button class="primary" id="addPayment">Добавить платёж</button>
+<div id="paymentList" class="empty">Регулярных платежей пока нет</div>
+</section>
+
+<section class="panel" id="goals">
+<h2>Финансовые цели</h2>
+<div class="field"><label>Название цели</label><input id="goalName" placeholder="Например, отпуск"></div>
+<div class="grid">
+<div class="field"><label>Нужно накопить, ₽</label><input id="goalTarget" type="number" min="0"></div>
+<div class="field"><label>Первоначальное пополнение, ₽</label><input id="goalSaved" type="number" min="0" value="0"></div>
+</div>
+<button class="primary" id="addGoal">Добавить цель</button>
+<h3>Мои цели</h3>
+<div id="goalList" class="empty">Целей пока нет</div>
+</section>
+
+<section class="panel" id="shopping">
+<h2>🛒 Список покупок</h2>
+<div class="grid">
+<div class="field"><label>Что купить</label><input id="shopName" placeholder="Например, молоко"></div>
+<div class="field"><label>Количество</label><input id="shopQty" placeholder="Например, 2 шт."></div>
+</div>
+<div class="field"><label>Цена за всё, ₽ (необязательно)</label><input id="shopPrice" type="number" min="0" step="0.01"></div>
+<button class="primary" id="addShopping">Добавить в список</button>
+<div id="shoppingList" class="empty">Список покупок пуст</div>
+</section>
+
+<section class="panel" id="reports">
+<h2>Отчёты</h2>
+<div class="statcards">
+<div>Доходы за всё время<b id="allIncome">0 ₽</b></div>
+<div>Расходы за всё время<b id="allExpense">0 ₽</b></div>
+</div>
+<h3>Расходы по категориям</h3>
+<div id="categoryReport" class="empty">Пока нет данных</div>
+</section>
+
+<section class="panel" id="backup">
+<h2>Сохранение данных</h2>
+<p>Данные приложения сохраняются в памяти браузера на этом устройстве.</p>
+<button class="primary" id="exportData">Скачать резервную копию</button>
+<div class="field" style="margin-top:14px"><label>Восстановить данные из копии</label><input id="importFile" type="file" accept=".json,application/json"></div>
+<button class="secondary" id="importData">Восстановить копию</button>
+<p class="empty">Важно: резервная копия помогает перенести данные на другое устройство.</p>
+</section>
+</main>
+<footerМоии финансы · личное приложение</footer>
+  
+<script>
+const $ = id => document.getElementById(id);
+const today = new Date().toISOString().slice(0,10);
+let db = JSON.parse(localStorage.getItem('myFinanceData') || '{"accounts":[],"operations":[],"budgets":[],"debts":[],"loans":[],"payments":[],"goals":[],"shopping":[]}');
+
+function save(){
+  localStorage.setItem('myFinanceData', JSON.stringify(db));
+  render();
+}
+function money(n){return (Number(n)||0).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽'}
+function val(id){return $(id).value.trim()}
+function num(id){return Number($(id).value)||0}
+function makeId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function safe(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function empty(text){return '<p class="empty">'+text+'</p>'}
+function options(id, selected){
+  const el=$(id);
+  if(!db.accounts.length){el.innerHTML='<option value="">Сначала добавьте счёт</option>';return}
+  el.innerHTML=db.accounts.map(a=>'<option value="'+a.id+'" '+(a.id===selected?'selected':'')+'>'+safe(a.name)+'</option>').join('');
+}
+function accountBalance(id){
+  const a=db.accounts.find(x=>x.id===id);
+  if(!a)return 0;
+  let total=Number(a.initial)||0;
+  db.operations.forEach(o=>{
+    if(o.account===id) total+=o.type==='income'?o.amount:-o.amount;
+    if(o.type==='transfer'&&o.from===id) total-=o.amount;
+    if(o.type==='transfer'&&o.to===id) total+=o.amount;
+  });
+  return total;
+}
+function addOperation(){
+  const amount=num('opAmount');
+  if(amount<=0)return alert('Укажите сумму больше нуля');
+  if(!val('opAccount'))return alert('Сначала добавьте счёт');
+  db.operations.push({id:makeId(),type:val('opType'),amount,category:val('opCategory'),account:val('opAccount'),date:val('opDate')||today,note:val('opNote')});
+  $('opAmount').value='';$('opNote').value='';
+  save();
+}
+function addAccount(){
+  const name=val('accountName');
+  if(!name)return alert('Введите название счёта');
+  db.accounts.push({id:makeId(),name,initial:num('accountBalance')});
+  $('accountName').value='';$('accountBalance').value='';
+  save();
+}
+function transfer(){
+  const from=val('transferFrom'),to=val('transferTo'),amount=num('transferAmount');
+  if(!from||!to||from===to)return alert('Выберите два разных счёта');
+  if(amount<=0)return alert('Укажите сумму');
+  if(accountBalance(from)<amount)return alert('На счёте недостаточно денег');
+  db.operations.push({id:makeId(),type:'transfer',amount,from,to,date:today});
+  $('transferAmount').value='';
+  save();
+}
+function addBudget(){
+  const amount=num('budgetAmount');
+  if(amount<=0)return alert('Укажите сумму бюджета');
+  const period=val('budgetPeriod'),category=val('budgetCategory');
+  const old=db.budgets.find(b=>b.period===period&&b.category===category);
+  if(old){old.amount=amount}
+  else db.budgets.push({id:makeId(),period,category,amount,carry:0});
+  $('budgetAmount').value='';
+  save();
+}
+function addDebt(){
+  if(!val('debtPerson')||num('debtAmount')<=0)return alert('Укажите человека и сумму');
+  db.debts.push({id:makeId(),direction:val('debtDirection'),person:val('debtPerson'),amount:num('debtAmount'),date:val('debtDate')||today,due:val('debtDue'),note:val('debtNote'),paid:0});
+  ['debtPerson','debtAmount','debtDue','debtNote'].forEach(id=>$(id).value='');
+  save();
+}
+function addLoan(){
+  if(!val('loanName')||num('loanBalance')<=0)return alert('Укажите название и остаток долга');
+  db.loans.push({id:makeId(),name:val('loanName'),bank:val('loanBank'),balance:num('loanBalance'),payment:num('loanPayment'),due:val('loanDue')});
+  ['loanName','loanBank','loanBalance','loanPayment','loanDue'].forEach(id=>$(id).value='');
+  save();
+}
+function addPayment(){
+  if(!val('paymentName')||num('paymentAmount')<=0)return alert('Укажите название и сумму');
+  db.payments.push({id:makeId(),name:val('paymentName'),amount:num('paymentAmount'),period:val('paymentPeriod'),date:val('paymentDate')});
+  ['paymentName','paymentAmount','paymentDate'].forEach(id=>$(id).value='');
+  save();
+}
+function addGoal(){
+  if(!val('goalName')||num('goalTarget')<=0)return alert('Укажите цель и нужную сумму');
+  db.goals.push({id:makeId(),name:val('goalName'),target:num('goalTarget'),saved:num('goalSaved')});
+  ['goalName','goalTarget','goalSaved'].forEach(id=>$(id).value='');
+  save();
+}
+function addShopping(){
+  if(!val('shopName'))return alert('Напишите, что нужно купить');
+  db.shopping.push({id:makeId(),name:val('shopName'),qty:val('shopQty')||'1',price:num('shopPrice'),done:false});
+  ['shopName','shopQty','shopPrice'].forEach(id=>$(id).value='');
+  save();
+}
+function removeItem(type,id){
+  if(!confirm('Удалить эту запись?'))return;
+  db[type]=db[type].filter(x=>x.id!==id);
+  save();
+}
+function payDebt(id){
+  const d=db.debts.find(x=>x.id===id);
+  if(!d)return;
+  const amount=Number(prompt('Сколько погашено? Остаток: '+money(d.amount-d.paid))||0);
+  if(amount<=0)return;
+  d.paid=Math.min(d.amount,d.paid+amount);
+  save();
+}
+function addToGoal(id){
+  const g=db.goals.find(x=>x.id===id);
+  if(!g)return;
+  const amount=Number(prompt('Сколько добавить к накоплениям?')||0);
+  if(amount<=0)return;
+  g.saved+=amount;
+  save();
+}
+function toggleShopping(id){
+  const item=db.shopping.find(x=>x.id===id);
+  if(item){item.done=!item.done;save()}
+}
+function budgetSpent(b){
+  const now=new Date();
+  return db.operations.filter(o=>{
+    if(o.type!=='expense'||o.category!==b.category)return false;
+    const d=new Date(o.date+'T12:00:00');
+    if(b.period==='month')return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();
+    return d.getFullYear()===now.getFullYear();
+  }).reduce((s,o)=>s+o.amount,0);
+}
+function render(){
+  const total=db.accounts.reduce((s,a)=>s+accountBalance(a.id),0);
+  $('totalBalance').textContent=money(total);
+  const now=new Date(),month=now.getMonth(),year=now.getFullYear();
+  const current=db.operations.filter(o=>{const d=new Date(o.date+'T12:00:00');return d.getMonth()===month&&d.getFullYear()===year});
+  $('monthIncome').textContent=money(current.filter(o=>o.type==='income').reduce((s,o)=>s+o.amount,0));
+  $('monthExpense').textContent=money(current.filter(o=>o.type==='expense').reduce((s,o)=>s+o.amount,0));
+  $('homeAccounts').textContent=db.accounts.length;
+  $('homeOperations').textContent=db.operations.length;
+  $('homeDebts').textContent=db.debts.filter(d=>d.paid<d.amount).length;
+  $('homeGoals').textContent=db.goals.length;
+  options('opAccount');options('transferFrom');options('transferTo');
+  $('accountList').innerHTML=db.accounts.length?db.accounts.map(a=>'<div class="item"><div><b>🏦 '+safe(a.name)+'</b><small>Начальный остаток: '+money(a.initial)+'</small></div><div class="amount">'+money(accountBalance(a.id))+' <button class="danger" onclick="removeItem(\'accounts\',\''+a.id+'\')">Удалить</button></div></div>').join(''):empty('Счета пока не добавлены');
+  const accountName=id=>db.accounts.find(a=>a.id===id)?.name||'Счёт';
+  const ops=[...db.operations].sort((a,b)=>b.date.localeCompare(a.date));
+  $('operationList').innerHTML=ops.length?ops.map(o=>{
+    const transfer=o.type==='transfer';
+    const title=transfer?'Перевод: '+safe(accountName(o.from))+' → '+safe(accountName(o.to)):safe(o.category);
+    return '<div class="item"><div><b>'+title+'</b><small>'+safe(o.date)+' · '+(transfer?'Перевод':safe(accountName(o.account)))+(o.note?' · '+safe(o.note):'')+'</small></div><div class="amount '+(o.type==='income'?'income':o.type==='expense'?'expense':'')+'">'+(o.type==='income'?'+':o.type==='expense'?'−':'')+money(o.amount)+' <button class="danger" onclick="removeItem(\'operations\',\''+o.id+'\')">Удалить</button></div></div>';
+  }).join(''):empty('Операций пока нет');
+  $('recentOperations').innerHTML=ops.length?ops.slice(0,5).map(o=>'<div class="item"><div>'+safe(o.category||'Перевод')+'<small>'+safe(o.date)+'</small></div><b>'+money(o.amount)+'</b></div>').join(''):empty('Операций пока нет');
+  $('budgetList').innerHTML=db.budgets.length?db.budgets.map(b=>{
+    const spent=budgetSpent(b),left=b.amount+Number(b.carry||0)-spent,pct=Math.min(100,spent/(b.amount+Number(b.carry||0)||1)*100);
+    return '<div class="item"><div style="width:100%"><b>'+safe(b.category)+' · '+(b.period==='month'?'Месяц':'Год')+'</b><small>План: '+money(b.amount)+' · Потрачено: '+money(spent)+' · Остаток: '+money(left)+'</small><div class="progress"><span style="width:'+pct+'%"></span></div></div><button class="danger" onclick="removeItem(\'budgets\',\''+b.id+'\')">Удалить</button></div>';
+  }).join(''):empty('Бюджеты пока не заданы');
+  $('debtList').innerHTML=db.debts.length?db.debts.map(d=>'<div class="item"><div><b>'+(d.direction==='theyOwe'?'Мне должны: ':'Я должна: ')+safe(d.person)+'</b><small>Дата: '+safe(d.date)+' · Срок: '+safe(d.due||'не указан')+' · Остаток: '+money(d.amount-d.paid)+'</small></div><div><b>'+money(d.amount)+'</b><div class="actions"><button class="secondary" onclick="payDebt(\''+d.id+'\')">Погасить</button><button class="danger" onclick="removeItem(\'debts\',\''+d.id+'\')">Удалить</button></div></div></div>').join(''):empty('Долгов пока нет');
+  $('loanList').innerHTML=db.loans.length?db.loans.map(l=>'<div class="item"><div><b>'+safe(l.name)+'</b><small>'+safe(l.bank)+' · Платёж: '+money(l.payment)+' · Следующая дата: '+safe(l.due||'не указана')+'</small></div><div><b>'+money(l.balance)+'</b><button class="danger" onclick="removeItem(\'loans\',\''+l.id+'\')">Удалить</button></div></div>').join(''):empty('Кредитов пока нет');
+  $('paymentList').innerHTML=db.payments.length?db.payments.map(p=>'<div class="item"><div><b>'+safe(p.name)+'</b><small>'+safe(p.period)+' · Следующая дата: '+safe(p.date||'не указана')+'</small></div><div><b>'+money(p.amount)+'</b><button class="danger" onclick="removeItem(\'payments\',\''+p.id+'\')">Удалить</button></div></div>').join(''):empty('Регулярных платежей пока нет');
+  $('goalList').innerHTML=db.goals.length?db.goals.map(g=>{
+    const pct=Math.min(100,g.saved/(g.target||1)*100);
+    return '<div class="item"><div style="width:100%"><b>🎯 '+safe(g.name)+'</b><small>Накоплено: '+money(g.saved)+' из '+money(g.target)+'</small><div class="progress"><span style="width:'+pct+'%"></span></div></div><div class="actions"><button class="secondary" onclick="addToGoal(\''+g.id+'\')">Пополнить</button><button class="danger" onclick="removeItem(\'goals\',\''+g.id+'\')">Удалить</button></div></div>';
+  }).join(''):empty('Целей пока нет');
+  const icons={'молоко':'🥛','сыр':'🧀','хлеб':'🍞','яйц':'🥚','мясо':'🥩','рыб':'🐟','яблок':'🍎','банан':'🍌','картоф':'🥔','кофе':'☕','чай':'🍵','вода':'💧','масло':'🧈','овощ':'🥦','фрукт':'🍇'};
+  $('shoppingList').innerHTML=db.shopping.length?db.shopping.map(s=>{
+    const key=s.name.toLowerCase(),emoji=Object.keys(icons).find(k=>key.includes(k));
+    return '<div class="item"><label class="checkline '+(s.done?'shop-done':'')+'"><input type="checkbox" '+(s.done?'checked':'')+' onchange="toggleShopping(\''+s.id+'\')"><span style="font-size:23px">'+(emoji?icons[emoji]:'🛍️')+'</span><span>'+safe(s.name)+'<small>Количество: '+safe(s.qty)+(s.price?' · '+money(s.price):'')+'</small></span></label><button class="danger" onclick="removeItem(\'shopping\',\''+s.id+'\')">Удалить</button></div>';
+  }).join(''):empty('Список покупок пуст');
+  $('allIncome').textContent=money(db.operations.filter(o=>o.type==='income').reduce((s,o)=>s+o.amount,0));
+  $('allExpense').textContent=money(db.operations.filter(o=>o.type==='expense').reduce((s,o)=>s+o.amount,0));
+  const cats={};
+  db.operations.filter(o=>o.type==='expense').forEach(o=>cats[o.category]=(cats[o.category]||0)+o.amount);
+  $('categoryReport').innerHTML=Object.keys(cats).length?Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="item"><b>'+safe(k)+'</b><b>'+money(v)+'</b></div>').join(''):empty('Пока нет данных');
+}
+$('menu').addEventListener('click',e=>{
+  const btn=e.target.closest('button[data-tab]');
+  if(!btn)return;
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b===btn));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===btn.dataset.tab));
+});
+$('addOperation').onclick=addOperation;
+$('addAccount').onclick=addAccount;
+$('makeTransfer').onclick=transfer;
+$('addBudget').onclick=addBudget;
+$('addDebt').onclick=addDebt;
+$('addLoan').onclick=addLoan;
+$('addPayment').onclick=addPayment;
+$('addGoal').onclick=addGoal;
+$('addShopping').onclick=addShopping;
+$('exportData').onclick=()=>{
+  const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='мои-финансы-резервная-копия.json';a.click();
+  URL.revokeObjectURL(url);
+};
+$('importData').onclick=()=>{
+  const file=$('importFile').files[0];
+  if(!file)return alert('Сначала выберите файл резервной копии');
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const data=JSON.parse(reader.result);
+      const keys=['accounts','operations','budgets','debts','loans','payments','goals','shopping'];
+      if(!data||!keys.every(k=>Array.isArray(data[k])))throw new Error();
+      if(!confirm('Заменить текущие данные данными из копии?'))return;
+      db=data;save();alert('Данные восстановлены');
+    }catch(e){alert('Не удалось прочитать файл резервной копии')}
+  };
+  reader.readAsText(file);
+};
+$('opDate').value=today;
+$('debtDate').value=today;
+render();
+</script>
 </body>
 </html>
