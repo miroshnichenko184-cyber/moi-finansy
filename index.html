@@ -87,6 +87,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <button data-tab="goals">Цели</button>
 <button data-tab="shopping">Покупки</button>
 <button data-tab="reports">Отчёты</button>
+<button data-tab="categories">Категории</button>
 <button data-tab="backup">Сохранение</button>
 </nav>
 
@@ -240,12 +241,30 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <div id="categoryReport" class="empty">Пока нет данных</div>
 </section>
 
+<section class="panel" id="categories">
+<h2>Мои категории</h2>
+<p class="empty">Добавляйте категории доходов и расходов, меняйте названия и значки. Скрытые категории останутся в истории старых операций.</p>
+<div class="grid">
+<div class="field"><label>Тип категории</label><select id="newCategoryType"><option value="expense">Расход</option><option value="income">Доход</option></select></div>
+<div class="field"><label>Название категории</label><input id="newCategoryName" placeholder="Например, Кафе"></div>
+</div>
+<div class="grid">
+<div class="field"><label>Значок</label><select id="newCategoryIcon"><option>🛒</option><option>🏠</option><option>🚗</option><option>💊</option><option>👗</option><option>🎭</option><option>💡</option><option>💰</option><option>💵</option><option>🎁</option><option>🍽️</option><option>☕</option><option>🐾</option><option>📚</option><option>✈️</option><option>❤️</option><option>📱</option><option>🏦</option><option>🎯</option><option>📦</option><option>🧾</option><option>✨</option></select></div>
+<div class="field" style="display:flex;align-items:end"><button class="primary" id="addCategory">Добавить категорию</button></div>
+</div>
+<h3>Категории расходов</h3><div id="expenseCategoryList"></div>
+<h3>Категории доходов</h3><div id="incomeCategoryList"></div>
+</section>
 <section class="panel" id="backup">
 <h2>Сохранение данных</h2>
 <p>Данные приложения сохраняются в памяти браузера на этом устройстве.</p>
 <button class="primary" id="exportData">Скачать резервную копию</button>
 <div class="field" style="margin-top:14px"><label>Восстановить данные из копии</label><input id="importFile" type="file" accept=".json,application/json"></div>
 <button class="secondary" id="importData">Восстановить копию</button>
+<hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+<h3>Начать учёт заново</h3>
+<p class="empty">Удалит тестовые счета, операции, бюджеты, долги, кредиты, платежи, цели и покупки на этом устройстве. Категории и значки останутся.</p>
+<button class="danger" id="clearTestData">Очистить тестовые данные</button>
 <p class="empty">Важно: резервная копия помогает перенести данные на другое устройство.</p>
 </section>
 </main>
@@ -254,7 +273,15 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <script>
 const $ = id => document.getElementById(id);
 const today = new Date().toISOString().slice(0,10);
+const defaultCategories = [
+{type:'expense',name:'Продукты',icon:'🛒'},{type:'expense',name:'Дом и быт',icon:'🏠'},{type:'expense',name:'Транспорт',icon:'🚗'},{type:'expense',name:'Здоровье',icon:'💊'},{type:'expense',name:'Одежда',icon:'👗'},{type:'expense',name:'Развлечения',icon:'🎭'},{type:'expense',name:'Коммунальные услуги',icon:'💡'},{type:'expense',name:'Связь и интернет',icon:'📱'},{type:'expense',name:'Кредиты',icon:'🏦'},{type:'expense',name:'Подписки',icon:'🧾'},{type:'expense',name:'Другое',icon:'✨'},
+{type:'income',name:'Зарплата — аванс',icon:'💵'},{type:'income',name:'Зарплата — основная',icon:'💰'},{type:'income',name:'Дополнительный доход',icon:'🎁'},{type:'income',name:'Другое',icon:'✨'}
+];
 let db = JSON.parse(localStorage.getItem('myFinanceData') || '{"accounts":[],"operations":[],"budgets":[],"debts":[],"loans":[],"payments":[],"goals":[],"shopping":[]}');
+['accounts','operations','budgets','debts','loans','payments','goals','shopping'].forEach(k=>{if(!Array.isArray(db[k]))db[k]=[]});
+if(!Array.isArray(db.categories))db.categories=defaultCategories.map(x=>({...x,id:makeId(),active:true}));
+else defaultCategories.forEach(d=>{if(!db.categories.some(x=>x.type===d.type&&x.name===d.name))db.categories.push({...d,id:makeId(),active:true})});
+db.categories.forEach(x=>{if(x.active===undefined)x.active=true;if(!x.icon)x.icon='✨';if(!x.id)x.id=makeId()});
 
 function save(){
   localStorage.setItem('myFinanceData', JSON.stringify(db));
@@ -282,6 +309,41 @@ function accountBalance(id){
   });
   return total;
 }
+
+function categoryMeta(name,type){return db.categories.find(c=>c.name===name&&(!type||c.type===type))||null}
+function renderCategoryOptions(){
+ const type=val('opType')||'expense';
+ const fill=(id,t)=>{const el=$(id);if(!el)return;const a=db.categories.filter(c=>c.active!==false&&c.type===t);el.innerHTML=a.map(c=>'<option value="'+safe(c.name)+'">'+safe(c.icon)+' '+safe(c.name)+'</option>').join('')||'<option value="">Нет категорий</option>'};
+ fill('opCategory',type);fill('budgetCategory','expense');fill('paymentCategory','expense');
+}
+function addCategory(){
+ const type=val('newCategoryType'),name=val('newCategoryName');
+ if(!name)return alert('Введите название категории');
+ if(db.categories.some(c=>c.active!==false&&c.type===type&&c.name.toLowerCase()===name.toLowerCase()))return alert('Такая категория уже есть');
+ db.categories.push({id:makeId(),type,name,icon:val('newCategoryIcon')||'✨',active:true});
+ $('newCategoryName').value='';save();
+}
+function saveCategory(id){
+ const c=db.categories.find(x=>x.id===id);if(!c)return;
+ const name=$('catname_'+id).value.trim(),icon=$('caticon_'+id).value;
+ if(!name)return alert('Название не может быть пустым');
+ if(db.categories.some(x=>x.id!==id&&x.active!==false&&x.type===c.type&&x.name.toLowerCase()===name.toLowerCase()))return alert('Такая категория уже есть');
+ c.name=name;c.icon=icon;save();
+}
+function archiveCategory(id){
+ const c=db.categories.find(x=>x.id===id);if(!c)return;
+ if(!confirm('Скрыть категорию «'+c.name+'» из новых списков? Старые записи сохранятся.'))return;
+ c.active=false;save();
+}
+function renderCategoryEditor(){
+ ['expense','income'].forEach(type=>{
+  const id=type==='expense'?'expenseCategoryList':'incomeCategoryList';
+  const list=db.categories.filter(c=>c.type===type&&c.active!==false);
+  $(id).innerHTML=list.length?list.map(c=>'<div class="item"><div style="display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:7px;flex:1"><input id="catname_'+c.id+'" value="'+safe(c.name)+'" aria-label="Название"><select id="caticon_'+c.id+'" aria-label="Значок">'+['🛒','🏠','🚗','💊','👗','🎭','💡','💰','💵','🎁','🍽️','☕','🐾','📚','✈️','❤️','📱','🏦','🎯','📦','🧾','✨'].map(e=>'<option '+(c.icon===e?'selected':'')+'>'+e+'</option>').join('')+'</select></div><div class="actions"><button class="secondary" onclick="saveCategory(\''+c.id+'\')">Сохранить</button><button class="danger" onclick="archiveCategory(\''+c.id+'\')">Скрыть</button></div></div>').join('')||empty('Категорий пока нет');
+ });
+ renderCategoryOptions();
+}
+
 function addOperation(){
   const amount=num('opAmount');
   if(amount<=0)return alert('Укажите сумму больше нуля');
@@ -414,6 +476,7 @@ function budgetSpent(b){
   }).reduce((s,o)=>s+o.amount,0);
 }
 function render(){
+  renderCategoryEditor();
   const total=db.accounts.reduce((s,a)=>s+accountBalance(a.id),0);
   $('totalBalance').textContent=money(total);
   const now=new Date(),month=now.getMonth(),year=now.getFullYear();
@@ -492,6 +555,9 @@ $('menu').addEventListener('click',e=>{
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===btn.dataset.tab));
 });
 $('reportPeriod').onchange=render;
+$('opType').onchange=renderCategoryOptions;
+$('addCategory').onclick=addCategory;
+$('clearTestData').onclick=()=>{if(!confirm('Удалить все тестовые счета, операции, бюджеты, долги, кредиты, платежи, цели и покупки? Категории останутся.'))return;['accounts','operations','budgets','debts','loans','payments','goals','shopping'].forEach(k=>db[k]=[]);save();alert('Тестовые данные очищены. Категории сохранены.');};
 $('addOperation').onclick=addOperation;
 $('addAccount').onclick=addAccount;
 $('makeTransfer').onclick=transfer;
@@ -517,7 +583,7 @@ $('importData').onclick=()=>{
       const keys=['accounts','operations','budgets','debts','loans','payments','goals','shopping'];
       if(!data||!keys.every(k=>Array.isArray(data[k])))throw new Error();
       if(!confirm('Заменить текущие данные данными из копии?'))return;
-      db=data;save();alert('Данные восстановлены');
+      db=data;if(!Array.isArray(db.categories))db.categories=defaultCategories.map(x=>({...x,id:makeId(),active:true}));save();alert('Данные восстановлены');
     }catch(e){alert('Не удалось прочитать файл резервной копии')}
   };
   reader.readAsText(file);
