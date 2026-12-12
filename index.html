@@ -228,8 +228,8 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <div class="field"><label>Банк</label><input id="loanBank" placeholder="Название банка"></div>
 </div>
 <div class="grid">
-<div class="field"><label>Остаток долга, ₽</label><input id="loanBalance" type="number" min="0"></div>
-<div class="field"><label>Ежемесячный платёж, ₽</label><input id="loanPayment" type="number" min="0"></div>
+<div class="field"><label>Платёж по графику, ₽</label><input id="loanPayment" type="number" min="0" step="0.01"></div>
+
 </div>
 <div class="field"><label>Дата следующего платежа</label><input id="loanDue" type="date"></div>
 <button class="primary" id="addLoan">Добавить кредит</button>
@@ -441,9 +441,10 @@ function addDebt(){
   save();
 }
 function addLoan(){
-  if(!val('loanName')||num('loanBalance')<=0)return alert('Укажите название и остаток долга');
-  db.loans.push({id:makeId(),name:val('loanName'),bank:val('loanBank'),balance:num('loanBalance'),payment:num('loanPayment'),due:val('loanDue')});
-  ['loanName','loanBank','loanBalance','loanPayment','loanDue'].forEach(id=>$(id).value='');
+  if(!val('loanName')||num('loanPayment')<=0)return alert('Укажите название и сумму платежа по графику');
+  if(!val('loanDue'))return alert('Укажите дату следующего платежа');
+  db.loans.push({id:makeId(),name:val('loanName'),bank:val('loanBank'),payment:num('loanPayment'),due:val('loanDue')});
+  ['loanName','loanBank','loanPayment','loanDue'].forEach(id=>$(id).value='');
   save();
 }
 function addPayment(){
@@ -632,7 +633,7 @@ function render(){
     return '<div class="item"><div style="width:100%"><b>'+safe(b.category)+' · '+(b.period==='month'?'Месяц':'Год')+'</b><small>План: '+money(b.amount)+' · Потрачено: '+money(spent)+' · Остаток: '+money(left)+'</small><div class="progress"><span style="width:'+pct+'%"></span></div></div><button class="danger" onclick="removeItem(\'budgets\',\''+b.id+'\')">Удалить</button></div>';
   }).join(''):empty('Бюджеты пока не заданы');
   $('debtList').innerHTML=db.debts.length?db.debts.map(d=>'<div class="item"><div><b>'+(d.direction==='theyOwe'?'Мне должны: ':'Я должна: ')+safe(d.person)+'</b><small>Дата: '+safe(d.date)+' · Срок: '+safe(d.due||'не указан')+' · Остаток: '+money(d.amount-d.paid)+'</small></div><div><b>'+money(d.amount)+'</b><div class="actions"><button class="secondary" onclick="payDebt(\''+d.id+'\')">Погасить</button><button class="danger" onclick="removeItem(\'debts\',\''+d.id+'\')">Удалить</button></div></div></div>').join(''):empty('Долгов пока нет');
-  $('loanList').innerHTML=db.loans.length?db.loans.map(l=>'<div class="item"><div><b>'+safe(l.name)+'</b><small>'+safe(l.bank)+' · Платёж: '+money(l.payment)+' · Следующая дата: '+safe(l.due||'не указана')+'</small></div><div><b>'+money(l.balance)+'</b><button class="danger" onclick="removeItem(\'loans\',\''+l.id+'\')">Удалить</button></div></div>').join(''):empty('Кредитов пока нет');
+  $('loanList').innerHTML=db.loans.length?db.loans.map(l=>'<div class="item"><div><b>'+safe(l.name)+'</b><small>'+safe(l.bank)+' · Платёж: '+money(l.payment)+' · Следующая дата: '+safe(l.due||'не указана')+'</small></div><div><button class="danger" onclick="removeItem(\'loans\',\''+l.id+'\')">Удалить</button></div></div>').join(''):empty('Кредитов пока нет');
   $('paymentList').innerHTML=db.payments.length?db.payments.map(p=>'<div class="item"><div style="min-width:0"><b>🔁 '+safe(p.name)+'</b><small>'+safe(({daily:'Ежедневно',weekly:'Еженедельно',fortnight:'Каждые 2 недели',monthly:'Ежемесячно',yearly:'Ежегодно'})[p.period]||p.period||'Ежемесячно')+' · Следующая дата: '+safe(paymentDisplayDate(p))+(p.end?' · До: '+safe(p.end):'')+' · '+safe(p.category||'Регулярный платёж')+'</small><div class="actions"><button class="secondary" onclick="confirmPayment(\''+p.id+'\')">Подтвердить оплату</button><button class="secondary" onclick="editPayment(\''+p.id+'\')">Изменить сумму</button><button class="danger" onclick="removeItem(\'payments\',\''+p.id+'\')">Удалить</button></div></div><b>'+money(p.amount)+'</b></div>').join(''):empty('Регулярных платежей пока нет');
   $('goalList').innerHTML=db.goals.length?db.goals.map(g=>{
     const pct=Math.min(100,g.saved/(g.target||1)*100);
