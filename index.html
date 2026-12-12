@@ -90,10 +90,10 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <section class="panel active" id="home">
 <h2>Обзор финансов</h2>
 <div class="statcards">
-<button type="button" class="dashboard-tile" data-open="accounts">Мои счета<b id="homeAccounts">0</b></button>
-<button type="button" class="dashboard-tile" data-open="operations">Операции<b id="homeOperations">0</b></button>
-<button type="button" class="dashboard-tile" data-open="debts">Активные долги<b id="homeDebts">0</b></button>
-<button type="button" class="dashboard-tile" data-open="goals">Финансовые цели<b id="homeGoals">0</b></button>
+<button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=\\\"accounts\\\"]').click()">Мои счета<b id="homeAccounts">0</b></button>
+<button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=\\\"operations\\\"]').click()">Операции<b id="homeOperations">0</b></button>
+<button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=\\\"debts\\\"]').click()">Активные долги<b id="homeDebts">0</b></button>
+<button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=\\\"goals\\\"]').click()">Финансовые цели<b id="homeGoals">0</b></button>
 </div>
 <div class="debt-summary">
 <div><small>💚 Мне должны</small><b id="homeTheyOwe" class="debt-in">0 ₽</b></div>
