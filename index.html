@@ -45,7 +45,7 @@ button.danger{background:#fff0f1;color:var(--red);border:0;border-radius:9px;pad
 .debt-summary b{display:block;font-size:19px;margin-top:6px}
 .debt-summary small{font-size:12px}
 .empty{color:var(--muted);font-size:14px;padding:12px 0}
-.statcards{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.statcards{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.statcards>div{cursor:pointer}.statcards>div:focus{outline:2px solid var(--primary,#4b8)}
 .statcards div{background:var(--light);border-radius:12px;padding:12px}
 .statcards b{display:block;font-size:18px;margin-top:6px}
 .progress{height:9px;background:#eeeaf3;border-radius:8px;overflow:hidden;margin:8px 0}
@@ -89,10 +89,10 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <section class="panel active" id="home">
 <h2>Обзор финансов</h2>
 <div class="statcards">
-<div>Мои счета<b id="homeAccounts">0</b></div>
-<div>Операции<b id="homeOperations">0</b></div>
-<div>Активные долги<b id="homeDebts">0</b></div>
-<div>Финансовые цели<b id="homeGoals">0</b></div>
+<div data-open="accounts" role="button" tabindex="0">Мои счета<b id="homeAccounts">0</b></div>
+<div data-open="operations" role="button" tabindex="0">Операции<b id="homeOperations">0</b></div>
+<div data-open="debts" role="button" tabindex="0">Активные долги<b id="homeDebts">0</b></div>
+<div data-open="goals" role="button" tabindex="0">Финансовые цели<b id="homeGoals">0</b></div>
 </div>
 <div class="debt-summary">
 <div><small>💚 Мне должны</small><b id="homeTheyOwe" class="debt-in">0 ₽</b></div>
@@ -160,6 +160,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <div class="field"><label>Вернуть до</label><input id="debtDue" type="date"></div>
 <div class="field"><label>Комментарий</label><input id="debtNote"></div>
 <button class="primary" id="addDebt">Добавить долг</button>
+<div class="debt-summary"><div><small>💚 Мне должны</small><b id="debtTheyOwe">0 ₽</b></div><div><small>❤️ Я должна</small><b id="debtIOwe">0 ₽</b></div></div>
 <h3>Мои долги</h3>
 <div id="debtList" class="empty">Долгов пока нет</div>
 </section>
@@ -201,6 +202,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <div class="field"><label>Первоначальное пополнение, ₽</label><input id="goalSaved" type="number" min="0" value="0"></div>
 </div>
 <button class="primary" id="addGoal">Добавить цель</button>
+<div class="statcards"><div>Всего накоплено<b id="goalsSavedTotal">0 ₽</b></div><div>Осталось накопить<b id="goalsLeftTotal">0 ₽</b></div></div>
 <h3>Мои цели</h3>
 <div id="goalList" class="empty">Целей пока нет</div>
 </section>
@@ -381,6 +383,8 @@ function render(){
   const iOwe=activeDebts.filter(d=>d.direction==='iOwe').reduce((sum,d)=>sum+Math.max(0,(Number(d.amount)||0)-(Number(d.paid)||0)),0);
   $('homeTheyOwe').textContent=money(theyOwe);
   $('homeIOwe').textContent=money(iOwe);
+  $('debtTheyOwe').textContent=money(theyOwe);
+  $('debtIOwe').textContent=money(iOwe);
   $('homeGoals').textContent=db.goals.length;
   options('opAccount');options('transferFrom');options('transferTo');
   $('accountList').innerHTML=db.accounts.length?db.accounts.map(a=>'<div class="item"><div><b>🏦 '+safe(a.name)+'</b><small>Начальный остаток: '+money(a.initial)+'</small></div><div class="amount">'+money(accountBalance(a.id))+' <button class="danger" onclick="removeItem(\'accounts\',\''+a.id+'\')">Удалить</button></div></div>').join(''):empty('Счета пока не добавлены');
@@ -399,6 +403,8 @@ function render(){
   $('debtList').innerHTML=db.debts.length?db.debts.map(d=>{const left=Math.max(0,(Number(d.amount)||0)-(Number(d.paid)||0));const cls=d.direction==='theyOwe'?'debt-in':'debt-out';return '<div class="item"><div><b class="'+cls+'">'+(d.direction==='theyOwe'?'Мне должны: ':'Я должна: ')+safe(d.person)+'</b><small>Дата: '+safe(d.date)+' · Срок: '+safe(d.due||'не указан')+' · Остаток: '+money(left)+'</small></div><div><b class="'+cls+'">'+money(left)+'</b><div class="actions"><button class="secondary" onclick="payDebt(\\''+d.id+'\\')">Погасить</button><button class="danger" onclick="removeItem(\\'debts\\',\\''+d.id+'\\')">Удалить</button></div></div></div>';}).join(''):empty('Долгов пока нет');
   $('loanList').innerHTML=db.loans.length?db.loans.map(l=>'<div class="item"><div><b>'+safe(l.name)+'</b><small>'+safe(l.bank)+' · Платёж: '+money(l.payment)+' · Следующая дата: '+safe(l.due||'не указана')+'</small></div><div><b>'+money(l.balance)+'</b><button class="danger" onclick="removeItem(\'loans\',\''+l.id+'\')">Удалить</button></div></div>').join(''):empty('Кредитов пока нет');
   $('paymentList').innerHTML=db.payments.length?db.payments.map(p=>'<div class="item"><div><b>'+safe(p.name)+'</b><small>'+safe(p.period)+' · Следующая дата: '+safe(p.date||'не указана')+'</small></div><div><b>'+money(p.amount)+'</b><button class="danger" onclick="removeItem(\'payments\',\''+p.id+'\')">Удалить</button></div></div>').join(''):empty('Регулярных платежей пока нет');
+  $('goalsSavedTotal').textContent=money(db.goals.reduce((sum,g)=>sum+(Number(g.saved)||0),0));
+  $('goalsLeftTotal').textContent=money(db.goals.reduce((sum,g)=>sum+Math.max(0,(Number(g.target)||0)-(Number(g.saved)||0)),0));
   $('goalList').innerHTML=db.goals.length?db.goals.map(g=>{
     const pct=Math.min(100,g.saved/(g.target||1)*100);
     return '<div class="item"><div style="width:100%"><b>🎯 '+safe(g.name)+'</b><small>Накоплено: '+money(g.saved)+' из '+money(g.target)+'</small><div class="progress"><span style="width:'+pct+'%"></span></div></div><div class="actions"><button class="secondary" onclick="addToGoal(\''+g.id+'\')">Пополнить</button><button class="danger" onclick="removeItem(\'goals\',\''+g.id+'\')">Удалить</button></div></div>';
@@ -414,6 +420,8 @@ function render(){
   db.operations.filter(o=>o.type==='expense').forEach(o=>cats[o.category]=(cats[o.category]||0)+o.amount);
   $('categoryReport').innerHTML=Object.keys(cats).length?Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="item"><b>'+safe(k)+'</b><b>'+money(v)+'</b></div>').join(''):empty('Пока нет данных');
 }
+document.querySelector('.statcards').addEventListener('click',e=>{const tile=e.target.closest('[data-open]');if(!tile)return;const tab=document.querySelector('#menu button[data-tab="'+tile.dataset.open+'"]');if(tab)tab.click();});
+document.querySelector('.statcards').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const tile=e.target.closest('[data-open]');if(tile){e.preventDefault();const tab=document.querySelector('#menu button[data-tab="'+tile.dataset.open+'"]');if(tab)tab.click();}}});
 $('menu').addEventListener('click',e=>{
   const btn=e.target.closest('button[data-tab]');
   if(!btn)return;
