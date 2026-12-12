@@ -408,6 +408,30 @@ function addOperation(){
   $('opAmount').value='';$('opNote').value='';
   save();
 }
+function editOperation(id){
+  const o=db.operations.find(x=>x.id===id);
+  if(!o||o.type==='transfer')return;
+  const amountText=prompt('Сумма операции, ₽:',String(o.amount));
+  if(amountText===null)return;
+  const amount=Number(amountText.replace(',','.'));
+  if(!Number.isFinite(amount)||amount<=0)return alert('Введите корректную сумму больше нуля');
+  const catText=prompt('Категория:',o.category||'');
+  if(catText===null)return;
+  if(!catText.trim())return alert('Категория не может быть пустой');
+  const date=prompt('Дата (ГГГГ-ММ-ДД):',o.date||today);
+  if(date===null)return;
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return alert('Введите дату в формате ГГГГ-ММ-ДД');
+  const accountNames=db.accounts.map((a,i)=>(i+1)+'. '+a.name).join('\\n');
+  const currentIndex=db.accounts.findIndex(a=>a.id===o.account);
+  const choice=prompt('Счёт — введите номер:\\n'+accountNames,String(currentIndex>=0?currentIndex+1:1));
+  if(choice===null)return;
+  const account=db.accounts[Number(choice)-1];
+  if(!account)return alert('Выберите существующий счёт');
+  const note=prompt('Комментарий:',o.note||'');
+  if(note===null)return;
+  Object.assign(o,{amount,category:catText.trim(),date,account:account.id,note:note.trim()});
+  save();
+}
 function addAccount(){
   const name=val('accountName');
   if(!name)return alert('Введите название счёта');
@@ -625,7 +649,7 @@ function render(){
   $('operationList').innerHTML=ops.length?ops.map(o=>{
     const transfer=o.type==='transfer';
     const title=transfer?'Перевод: '+safe(accountName(o.from))+' → '+safe(accountName(o.to)):safe(o.category);
-    return '<div class="item"><div><b>'+title+'</b><small>'+safe(o.date)+' · '+(transfer?'Перевод':safe(accountName(o.account)))+(o.note?' · '+safe(o.note):'')+'</small></div><div class="amount '+(o.type==='income'?'income':o.type==='expense'?'expense':'')+'">'+(o.type==='income'?'+':o.type==='expense'?'−':'')+money(o.amount)+' <button class="danger" onclick="removeItem(\'operations\',\''+o.id+'\')">Удалить</button></div></div>';
+    return '<div class="item"><div><b>'+title+'</b><small>'+safe(o.date)+' · '+(transfer?'Перевод':safe(accountName(o.account)))+(o.note?' · '+safe(o.note):'')+'</small></div><div class="amount '+(o.type==='income'?'income':o.type==='expense'?'expense':'')+'">'+(o.type==='income'?'+':o.type==='expense'?'−':'')+money(o.amount)+' '+(transfer?'':'<button class="secondary" onclick="editOperation(\\''+o.id+'\\')">Изменить</button>')+' <button class="danger" onclick="removeItem(\\'operations\\',\\''+o.id+'\\')">Удалить</button></div></div>';
   }).join(''):empty('Операций пока нет');
   $('recentOperations').innerHTML=ops.length?ops.slice(0,5).map(o=>'<div class="item"><div>'+safe(o.category||'Перевод')+'<small>'+safe(o.date)+'</small></div><b>'+money(o.amount)+'</b></div>').join(''):empty('Операций пока нет');
   $('budgetList').innerHTML=db.budgets.length?db.budgets.map(b=>{
