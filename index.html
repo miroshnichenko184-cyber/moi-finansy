@@ -455,12 +455,12 @@ function render(){
   $('allIncome').textContent=money(incomeAll);
   $('allExpense').textContent=money(expenseAll);
   const period=$('reportPeriod').value;
-  const now=new Date();
+  const reportNow=new Date();
   const inPeriod=o=>{
     if(o.type==='transfer')return false;
     const d=new Date(o.date+'T12:00:00');
-    if(period==='month')return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();
-    if(period==='year')return d.getFullYear()===now.getFullYear();
+    if(period==='month')return d.getMonth()===reportNow.getMonth()&&d.getFullYear()===reportNow.getFullYear();
+    if(period==='year')return d.getFullYear()===reportNow.getFullYear();
     return true;
   };
   const selected=db.operations.filter(inPeriod);
@@ -470,7 +470,7 @@ function render(){
   $('reportCount').textContent=selected.length;
   const monthRows=[];
   for(let offset=5;offset>=0;offset--){
-    const d=new Date(now.getFullYear(),now.getMonth()-offset,1);
+    const d=new Date(reportNow.getFullYear(),reportNow.getMonth()-offset,1);
     const list=db.operations.filter(o=>{
       if(o.type==='transfer')return false;
       const od=new Date(o.date+'T12:00:00');
