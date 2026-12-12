@@ -58,6 +58,33 @@ button.danger{background:#fff0f1;color:var(--red);border:0;border-radius:9px;pad
 .checkline input{width:auto}
 .shop-done{text-decoration:line-through;color:#999}
 footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
+
+.home-quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.home-quick{border-radius:14px;padding:13px;border:1px solid var(--line)}
+.home-quick h3{margin:0 0 12px}
+.expense-quick{background:#fff7f7}.income-quick{background:#f2fbf6}
+.home-expense-button,.home-income-button{width:100%;border:0;border-radius:10px;padding:12px;color:white;font-weight:bold}
+.home-expense-button{background:#c34d5a}.home-income-button{background:#21865b}
+.calendar-card{border:1px solid var(--line);border-radius:14px;padding:12px}
+.calendar-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.calendar-head b{text-transform:capitalize}
+.calendar-weekdays,.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.calendar-weekdays{font-size:12px;color:var(--muted);margin-bottom:6px}
+.calendar-grid button{min-height:48px;border:1px solid transparent;border-radius:9px;background:#f7f6fa;color:var(--ink);padding:4px 1px;font-size:14px}
+.calendar-grid button.selected{border-color:var(--purple);background:#eee8fa;font-weight:bold}
+.calendar-grid button.today{box-shadow:inset 0 0 0 1px var(--purple)}
+.calendar-grid button.muted-day{opacity:.35}
+.calendar-grid button:disabled{background:transparent}
+.calendar-dots{display:flex;justify-content:center;gap:3px;margin-top:3px}
+.calendar-dots i{width:5px;height:5px;border-radius:50%;display:block}
+.income-dot{background:#21865b}.expense-dot{background:#c34d5a}
+.calendar-legend{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin:12px 0}
+.calendar-day-details{border-top:1px solid var(--line);padding-top:12px}
+.calendar-day-totals{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:9px 0}
+.calendar-operation{display:flex;justify-content:space-between;gap:8px;padding:10px;border-radius:10px;margin:6px 0;background:#f8f7fa}
+.calendar-operation.income-row{background:#f0faf4;color:#176b47}
+.calendar-operation.expense-row{background:#fff3f3;color:#a93645}
+@media(max-width:520px){.home-quick-grid{grid-template-columns:1fr}.calendar-grid button{min-height:43px}}
 @media(max-width:520px){main{padding:10px}.grid{grid-template-columns:1fr}.balance strong{font-size:26px}}
 </style>
 </head>
@@ -98,6 +125,35 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <div>Операции<b id="homeOperations">0</b></div>
 <div>Активные долги<b id="homeDebts">0</b></div>
 <div>Финансовые цели<b id="homeGoals">0</b></div>
+</div>
+<h3>Быстро добавить операцию</h3>
+<div class="home-quick-grid">
+<div class="home-quick expense-quick">
+<h3>🔴 Расход</h3>
+<div class="field"><label>Сумма, ₽</label><input id="homeExpenseAmount" type="number" min="0" step="0.01" placeholder="Сумма расхода"></div>
+<div class="field"><label>Категория</label><select id="homeExpenseCategory"></select></div>
+<div class="field"><label>Счёт</label><select id="homeExpenseAccount"></select></div>
+<button class="home-expense-button" id="homeAddExpense">Добавить расход</button>
+</div>
+<div class="home-quick income-quick">
+<h3>🟢 Доход</h3>
+<div class="field"><label>Сумма, ₽</label><input id="homeIncomeAmount" type="number" min="0" step="0.01" placeholder="Сумма дохода"></div>
+<div class="field"><label>Категория</label><select id="homeIncomeCategory"></select></div>
+<div class="field"><label>Счёт</label><select id="homeIncomeAccount"></select></div>
+<button class="home-income-button" id="homeAddIncome">Добавить доход</button>
+</div>
+</div>
+<h3>📅 Календарь доходов и расходов</h3>
+<div class="calendar-card">
+<div class="calendar-head"><button class="secondary" id="calendarPrev" aria-label="Предыдущий месяц">‹</button><b id="calendarMonthTitle"></b><button class="secondary" id="calendarNext" aria-label="Следующий месяц">›</button></div>
+<div class="calendar-weekdays"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
+<div id="homeCalendarGrid" class="calendar-grid"></div>
+<div class="calendar-legend"><span class="income-dot"></span> Доход <span class="expense-dot"></span> Расход</div>
+<div class="calendar-day-details">
+<b id="calendarSelectedTitle">Операции за день</b>
+<div class="calendar-day-totals"><span class="income">Доходы: <b id="calendarDayIncome">0 ₽</b></span><span class="expense">Расходы: <b id="calendarDayExpense">0 ₽</b></span></div>
+<div id="calendarDayList" class="empty">На эту дату операций нет</div>
+</div>
 </div>
 <h3>Последние операции</h3>
 <div id="recentOperations" class="empty">Операций пока нет</div>
@@ -314,7 +370,7 @@ function categoryMeta(name,type){return db.categories.find(c=>c.name===name&&(!t
 function renderCategoryOptions(){
  const type=val('opType')||'expense';
  const fill=(id,t)=>{const el=$(id);if(!el)return;const a=db.categories.filter(c=>c.active!==false&&c.type===t);el.innerHTML=a.map(c=>'<option value="'+safe(c.name)+'">'+safe(c.icon)+' '+safe(c.name)+'</option>').join('')||'<option value="">Нет категорий</option>'};
- fill('opCategory',type);fill('budgetCategory','expense');fill('paymentCategory','expense');
+ fill('opCategory',type);fill('budgetCategory','expense');fill('paymentCategory','expense');fill('homeExpenseCategory','expense');fill('homeIncomeCategory','income');
 }
 function addCategory(){
  const type=val('newCategoryType'),name=val('newCategoryName');
@@ -475,8 +531,51 @@ function budgetSpent(b){
     return d.getFullYear()===now.getFullYear();
   }).reduce((s,o)=>s+o.amount,0);
 }
+let calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);
+let calendarSelectedDate=today;
+function addHomeOperation(type){
+ const amount=Number($('home'+(type==='income'?'Income':'Expense')+'Amount').value);
+ const account=$('home'+(type==='income'?'Income':'Expense')+'Account').value;
+ const category=$('home'+(type==='income'?'Income':'Expense')+'Category').value;
+ if(amount<=0)return alert('Укажите сумму больше нуля');
+ if(!account)return alert('Сначала добавьте счёт во вкладке «Счета»');
+ if(!category)return alert('Сначала добавьте категорию');
+ db.operations.push({id:makeId(),type,amount,category,account,date:calendarSelectedDate,note:''});
+ $('home'+(type==='income'?'Income':'Expense')+'Amount').value='';
+ save();
+}
+function renderHomeCalendar(){
+ ['homeExpenseAccount','homeIncomeAccount'].forEach(id=>options(id));
+ const title=calendarMonth.toLocaleDateString('ru-RU',{month:'long',year:'numeric'});
+ $('calendarMonthTitle').textContent=title;
+ const year=calendarMonth.getFullYear(),month=calendarMonth.getMonth();
+ const first=new Date(year,month,1),offset=(first.getDay()+6)%7;
+ const days=new Date(year,month+1,0).getDate();
+ const cells=Math.ceil((offset+days)/7)*7;
+ const byDate={};
+ db.operations.forEach(o=>{if(o.type!=='income'&&o.type!=='expense')return;(byDate[o.date]??=[]).push(o)});
+ let html='';
+ for(let i=0;i<cells;i++){
+  const day=i-offset+1;
+  if(day<1||day>days){html+='<button disabled aria-hidden="true"></button>';continue}
+  const date=year+'-'+String(month+1).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+  const ops=byDate[date]||[],hasIncome=ops.some(o=>o.type==='income'),hasExpense=ops.some(o=>o.type==='expense');
+  const classes=[date===calendarSelectedDate?'selected':'',date===today?'today':''].filter(Boolean).join(' ');
+  html+='<button type="button" class="'+classes+'" data-calendar-date="'+date+'">'+day+'<span class="calendar-dots">'+(hasIncome?'<i class="income-dot"></i>':'')+(hasExpense?'<i class="expense-dot"></i>':'')+'</span></button>';
+ }
+ $('homeCalendarGrid').innerHTML=html;
+ const selected=byDate[calendarSelectedDate]||[];
+ const d=new Date(calendarSelectedDate+'T12:00:00');
+ $('calendarSelectedTitle').textContent='Операции за '+d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
+ const inc=selected.filter(o=>o.type==='income').reduce((a,o)=>a+Number(o.amount||0),0);
+ const exp=selected.filter(o=>o.type==='expense').reduce((a,o)=>a+Number(o.amount||0),0);
+ $('calendarDayIncome').textContent=money(inc);$('calendarDayExpense').textContent=money(exp);
+ const accountName=id=>db.accounts.find(a=>a.id===id)?.name||'Счёт';
+ $('calendarDayList').innerHTML=selected.length?selected.map(o=>'<div class="calendar-operation '+(o.type==='income'?'income-row':'expense-row')+'"><span><b>'+(o.type==='income'?'＋':'−')+' '+safe(o.category||'Без категории')+'</b><small>'+safe(accountName(o.account))+(o.note?' · '+safe(o.note):'')+'</small></span><b>'+money(o.amount)+'</b></div>').join(''):empty('На эту дату операций нет');
+}
 function render(){
   renderCategoryEditor();
+  renderHomeCalendar();
   const total=db.accounts.reduce((s,a)=>s+accountBalance(a.id),0);
   $('totalBalance').textContent=money(total);
   const now=new Date(),month=now.getMonth(),year=now.getFullYear();
@@ -555,6 +654,11 @@ $('menu').addEventListener('click',e=>{
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===btn.dataset.tab));
 });
 $('reportPeriod').onchange=render;
+$('homeAddExpense').onclick=()=>addHomeOperation('expense');
+$('homeAddIncome').onclick=()=>addHomeOperation('income');
+$('calendarPrev').onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()-1);renderHomeCalendar();};
+$('calendarNext').onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()+1);renderHomeCalendar();};
+$('homeCalendarGrid').onclick=e=>{const day=e.target.closest('button[data-calendar-date]');if(!day)return;calendarSelectedDate=day.dataset.calendarDate;renderHomeCalendar();};
 $('opType').onchange=renderCategoryOptions;
 $('addCategory').onclick=addCategory;
 $('clearTestData').onclick=()=>{if(!confirm('Удалить все тестовые счета, операции, бюджеты, долги, кредиты, платежи, цели и покупки? Категории останутся.'))return;['accounts','operations','budgets','debts','loans','payments','goals','shopping'].forEach(k=>db[k]=[]);save();alert('Тестовые данные очищены. Категории сохранены.');};
