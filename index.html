@@ -45,6 +45,15 @@ button.danger{background:#fff0f1;color:var(--red);border:0;border-radius:9px;pad
 .statcards b{display:block;font-size:18px;margin-top:6px}
 .progress{height:9px;background:#eeeaf3;border-radius:8px;overflow:hidden;margin:8px 0}
 .progress span{display:block;height:100%;background:#8c70c9;width:0}
+.report-month{border:1px solid var(--line);border-radius:12px;padding:10px;margin:9px 0}
+.report-month-title{font-size:13px;color:var(--muted);margin-bottom:7px}
+.report-line{display:grid;grid-template-columns:75px 1fr auto;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.report-track{height:10px;background:#f0edf4;border-radius:8px;overflow:hidden}
+.report-fill{height:100%;border-radius:8px}
+.report-income{background:#329b70}.report-expense{background:#d56b73}
+.report-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:8px 0}
+.report-legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;background:#329b70}
+.report-legend .expense-key:before{background:#d56b73}
 .checkline{display:flex;align-items:center;gap:9px}
 .checkline input{width:auto}
 .shop-done{text-decoration:line-through;color:#999}
@@ -218,11 +227,16 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 
 <section class="panel" id="reports">
 <h2>Отчёты</h2>
+<div class="field"><label>Период отчёта</label><select id="reportPeriod"><option value="month">Текущий месяц</option><option value="year">Текущий год</option><option value="all">Всё время</option></select></div>
 <div class="statcards">
 <div>Доходы за всё время<b id="allIncome">0 ₽</b></div>
 <div>Расходы за всё время<b id="allExpense">0 ₽</b></div>
+<div>Разница за выбранный период<b id="reportNet">0 ₽</b></div>
+<div>Операций за период<b id="reportCount">0</b></div>
 </div>
-<h3>Расходы по категориям</h3>
+<h3>Доходы и расходы за последние 6 месяцев</h3>
+<div id="monthlyReport" class="empty">Пока нет данных</div>
+<h3>Расходы по категориям за выбранный период</h3>
 <div id="categoryReport" class="empty">Пока нет данных</div>
 </section>
 
@@ -436,11 +450,40 @@ function render(){
     const key=s.name.toLowerCase(),emoji=Object.keys(icons).find(k=>key.includes(k));
     return '<div class="item"><label class="checkline '+(s.done?'shop-done':'')+'"><input type="checkbox" '+(s.done?'checked':'')+' onchange="toggleShopping(\''+s.id+'\')"><span style="font-size:23px">'+(emoji?icons[emoji]:'🛍️')+'</span><span>'+safe(s.name)+'<small>Количество: '+safe(s.qty)+(s.price?' · '+money(s.price):'')+'</small></span></label><button class="danger" onclick="removeItem(\'shopping\',\''+s.id+'\')">Удалить</button></div>';
   }).join(''):empty('Список покупок пуст');
-  $('allIncome').textContent=money(db.operations.filter(o=>o.type==='income').reduce((s,o)=>s+o.amount,0));
-  $('allExpense').textContent=money(db.operations.filter(o=>o.type==='expense').reduce((s,o)=>s+o.amount,0));
+  const incomeAll=db.operations.filter(o=>o.type==='income').reduce((s,o)=>s+Number(o.amount||0),0);
+  const expenseAll=db.operations.filter(o=>o.type==='expense').reduce((s,o)=>s+Number(o.amount||0),0);
+  $('allIncome').textContent=money(incomeAll);
+  $('allExpense').textContent=money(expenseAll);
+  const period=$('reportPeriod').value;
+  const now=new Date();
+  const inPeriod=o=>{
+    if(o.type==='transfer')return false;
+    const d=new Date(o.date+'T12:00:00');
+    if(period==='month')return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();
+    if(period==='year')return d.getFullYear()===now.getFullYear();
+    return true;
+  };
+  const selected=db.operations.filter(inPeriod);
+  const selectedIncome=selected.filter(o=>o.type==='income').reduce((a,o)=>a+Number(o.amount||0),0);
+  const selectedExpense=selected.filter(o=>o.type==='expense').reduce((a,o)=>a+Number(o.amount||0),0);
+  $('reportNet').textContent=money(selectedIncome-selectedExpense);
+  $('reportCount').textContent=selected.length;
+  const monthRows=[];
+  for(let offset=5;offset>=0;offset--){
+    const d=new Date(now.getFullYear(),now.getMonth()-offset,1);
+    const list=db.operations.filter(o=>{
+      if(o.type==='transfer')return false;
+      const od=new Date(o.date+'T12:00:00');
+      return od.getMonth()===d.getMonth()&&od.getFullYear()===d.getFullYear();
+    });
+    monthRows.push({label:d.toLocaleDateString('ru-RU',{month:'long',year:'numeric'}),income:list.filter(o=>o.type==='income').reduce((a,o)=>a+Number(o.amount||0),0),expense:list.filter(o=>o.type==='expense').reduce((a,o)=>a+Number(o.amount||0),0)});
+  }
+  const maxMonthly=Math.max(1,...monthRows.flatMap(x=>[x.income,x.expense]));
+  $('monthlyReport').innerHTML=db.operations.some(o=>o.type==='income'||o.type==='expense')?'<div class="report-legend"><span>Доходы</span><span class="expense-key">Расходы</span></div>'+monthRows.map(m=>'<div class="report-month"><div class="report-month-title">'+safe(m.label)+'</div><div class="report-line"><span>Доходы</span><div class="report-track"><div class="report-fill report-income" style="width:'+(m.income/maxMonthly*100)+'%"></div></div><b>'+money(m.income)+'</b></div><div class="report-line"><span>Расходы</span><div class="report-track"><div class="report-fill report-expense" style="width:'+(m.expense/maxMonthly*100)+'%"></div></div><b>'+money(m.expense)+'</b></div></div>').join(''):empty('Добавьте доходы и расходы, чтобы увидеть график');
   const cats={};
-  db.operations.filter(o=>o.type==='expense').forEach(o=>cats[o.category]=(cats[o.category]||0)+o.amount);
-  $('categoryReport').innerHTML=Object.keys(cats).length?Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="item"><b>'+safe(k)+'</b><b>'+money(v)+'</b></div>').join(''):empty('Пока нет данных');
+  selected.filter(o=>o.type==='expense').forEach(o=>{const key=o.category||'Без категории';cats[key]=(cats[key]||0)+Number(o.amount||0)});
+  const catTotal=Object.values(cats).reduce((a,v)=>a+v,0);
+  $('categoryReport').innerHTML=Object.keys(cats).length?Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="item" style="display:block"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+safe(k)+'</b><b>'+money(v)+'</b></div><div class="progress"><span style="width:'+(catTotal?v/catTotal*100:0)+'%"></span></div><small>'+Math.round(v/(catTotal||1)*100)+'% расходов за период</small></div>').join(''):empty('За выбранный период расходов пока нет');
 }
 $('menu').addEventListener('click',e=>{
   const btn=e.target.closest('button[data-tab]');
@@ -448,6 +491,7 @@ $('menu').addEventListener('click',e=>{
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b===btn));
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===btn.dataset.tab));
 });
+$('reportPeriod').onchange=render;
 $('addOperation').onclick=addOperation;
 $('addAccount').onclick=addAccount;
 $('makeTransfer').onclick=transfer;
