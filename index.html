@@ -123,7 +123,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <div class="statcards">
 <div>Мои счета<b id="homeAccounts">0</b></div>
 <div>Операции<b id="homeOperations">0</b></div>
-<div>Активные долги<b id="homeDebts">0</b></div>
+<div>Активные долги<b id="homeDebts">0</b><small>Сумма долгов всего: <strong id="homeDebtTotal">0 ₽</strong></small></div>
 <div>Финансовые цели<b id="homeGoals">0</b></div>
 </div>
 <h3>Быстро добавить операцию</h3>
@@ -647,7 +647,9 @@ function render(){
   $('monthExpense').textContent=money(current.filter(o=>o.type==='expense').reduce((s,o)=>s+o.amount,0));
   $('homeAccounts').textContent=db.accounts.length;
   $('homeOperations').textContent=db.operations.length;
-  $('homeDebts').textContent=db.debts.filter(d=>d.paid<d.amount).length;
+  const activeDebts=db.debts.filter(d=>Number(d.amount||0)>Number(d.paid||0));
+  $('homeDebts').textContent=activeDebts.length;
+  $('homeDebtTotal').textContent=money(activeDebts.reduce((sum,d)=>sum+Math.max(0,Number(d.amount||0)-Number(d.paid||0)),0));
   $('homeGoals').textContent=db.goals.length;
   options('opAccount');options('transferFrom');options('transferTo');options('paymentAccount');
   $('accountList').innerHTML=db.accounts.length?db.accounts.map(a=>'<div class="item"><div style="min-width:0;flex:1"><b>'+safe(a.icon||'💳')+' '+safe(a.name)+'</b><small>Начальный остаток: '+money(a.initial)+(a.id===db.defaultAccountId?' · ⭐ Основной счёт':'')+(a.hidden?' · Скрыт с главной':'')+'</small><div class="actions"><select id="accountIcon_'+a.id+'" aria-label="Значок счёта"><option '+((a.icon||'💳')==='💳'?'selected':'')+'>💳</option><option '+(a.icon==='💵'?'selected':'')+'>💵</option><option '+(a.icon==='👛'?'selected':'')+'>👛</option><option '+(a.icon==='🏦'?'selected':'')+'>🏦</option><option '+(a.icon==='💰'?'selected':'')+'>💰</option><option '+(a.icon==='🐷'?'selected':'')+'>🐷</option><option '+(a.icon==='💼'?'selected':'')+'>💼</option><option '+(a.icon==='🪙'?'selected':'')+'>🪙</option><option '+(a.icon==='📱'?'selected':'')+'>📱</option><option '+(a.icon==='🏧'?'selected':'')+'>🏧</option><option '+(a.icon==='🎯'?'selected':'')+'>🎯</option></select><button class="secondary" data-id="'+a.id+'" onclick="saveAccountIcon(this.dataset.id)">Сохранить значок</button><button class="secondary" data-id="'+a.id+'" onclick="setDefaultAccount(this.dataset.id)">Сделать основным</button><button class="secondary" data-id="'+a.id+'" onclick="toggleAccountHidden(this.dataset.id)">'+(a.hidden?'Показывать':'Скрыть с главной')+'</button></div></div><div class="amount">'+money(accountBalance(a.id))+' <button class="danger" data-id="'+a.id+'" onclick="removeItem(\'accounts\',this.dataset.id)">Удалить</button></div></div>').join(''):empty('Счета пока не добавлены');
