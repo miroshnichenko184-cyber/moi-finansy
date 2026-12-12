@@ -46,6 +46,7 @@ button.danger{background:#fff0f1;color:var(--red);border:0;border-radius:9px;pad
 .debt-summary small{font-size:12px}
 .empty{color:var(--muted);font-size:14px;padding:12px 0}
 .statcards{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.statcards>div{cursor:pointer}.statcards>div:focus{outline:2px solid var(--primary,#4b8)}
+.statcards>.dashboard-tile{display:block;width:100%;text-align:left;border:0;font:inherit;color:inherit;cursor:pointer;background:var(--light);border-radius:12px;padding:12px}.statcards>.dashboard-tile:active{transform:scale(.98)}.statcards>.dashboard-tile:focus-visible{outline:2px solid var(--primary,#4b8)}
 .statcards div{background:var(--light);border-radius:12px;padding:12px}
 .statcards b{display:block;font-size:18px;margin-top:6px}
 .progress{height:9px;background:#eeeaf3;border-radius:8px;overflow:hidden;margin:8px 0}
@@ -89,10 +90,10 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <section class="panel active" id="home">
 <h2>Обзор финансов</h2>
 <div class="statcards">
-<div data-open="accounts" role="button" tabindex="0">Мои счета<b id="homeAccounts">0</b></div>
-<div data-open="operations" role="button" tabindex="0">Операции<b id="homeOperations">0</b></div>
-<div data-open="debts" role="button" tabindex="0">Активные долги<b id="homeDebts">0</b></div>
-<div data-open="goals" role="button" tabindex="0">Финансовые цели<b id="homeGoals">0</b></div>
+<button type="button" class="dashboard-tile" data-open="accounts">Мои счета<b id="homeAccounts">0</b></button>
+<button type="button" class="dashboard-tile" data-open="operations">Операции<b id="homeOperations">0</b></button>
+<button type="button" class="dashboard-tile" data-open="debts">Активные долги<b id="homeDebts">0</b></button>
+<button type="button" class="dashboard-tile" data-open="goals">Финансовые цели<b id="homeGoals">0</b></button>
 </div>
 <div class="debt-summary">
 <div><small>💚 Мне должны</small><b id="homeTheyOwe" class="debt-in">0 ₽</b></div>
@@ -420,8 +421,12 @@ function render(){
   db.operations.filter(o=>o.type==='expense').forEach(o=>cats[o.category]=(cats[o.category]||0)+o.amount);
   $('categoryReport').innerHTML=Object.keys(cats).length?Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="item"><b>'+safe(k)+'</b><b>'+money(v)+'</b></div>').join(''):empty('Пока нет данных');
 }
-document.querySelector('.statcards').addEventListener('click',e=>{const tile=e.target.closest('[data-open]');if(!tile)return;const tab=document.querySelector('#menu button[data-tab="'+tile.dataset.open+'"]');if(tab)tab.click();});
-document.querySelector('.statcards').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const tile=e.target.closest('[data-open]');if(tile){e.preventDefault();const tab=document.querySelector('#menu button[data-tab="'+tile.dataset.open+'"]');if(tab)tab.click();}}});
+document.addEventListener('click',e=>{
+  const tile=e.target.closest('button.dashboard-tile[data-open]');
+  if(!tile)return;
+  const tab=document.querySelector('#menu button[data-tab="'+tile.dataset.open+'"]');
+  if(tab)tab.click();
+});
 $('menu').addEventListener('click',e=>{
   const btn=e.target.closest('button[data-tab]');
   if(!btn)return;
