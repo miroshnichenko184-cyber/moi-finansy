@@ -572,6 +572,19 @@ function renderHomeCalendar(){
    due=next;
   }
  });
+ // Ежемесячные платежи по кредитам и ипотеке тоже показываем как плановые расходы.
+ db.loans.forEach(loan=>{
+  if(!loan.due||Number(loan.payment||0)<=0)return;
+  let due=loan.due,guard=0;
+  while(due<=monthEnd&&guard++<600){
+   if(due>=monthStart){
+    (byDate[due]??=[]).push({id:'planned-loan-'+loan.id+'-'+due,type:'expense',amount:Number(loan.payment),category:'Кредиты и ипотека',account:'',note:'Плановый платёж: '+loan.name,planned:true});
+   }
+   const next=shiftPaymentDate(due,'monthly');
+   if(next<=due)break;
+   due=next;
+  }
+ });
  let html='';
  for(let i=0;i<cells;i++){
   const day=i-offset+1;
