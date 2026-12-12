@@ -174,13 +174,22 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <h2>Регулярные платежи</h2>
 <div class="grid">
 <div class="field"><label>Название платежа</label><input id="paymentName" placeholder="Например, интернет"></div>
-<div class="field"><label>Сумма, ₽</label><input id="paymentAmount" type="number" min="0"></div>
+<div class="field"><label>Сумма, ₽</label><input id="paymentAmount" type="number" min="0" step="0.01"></div>
 </div>
 <div class="grid">
-<div class="field"><label>Периодичность</label><select id="paymentPeriod"><option>Ежемесячно</option><option>Еженедельно</option><option>Ежегодно</option></select></div>
-<div class="field"><label>Следующая дата</label><input id="paymentDate" type="date"></div>
+<div class="field"><label>Периодичность</label><select id="paymentPeriod"><option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option><option value="fortnight">Каждые 2 недели</option><option value="monthly" selected>Ежемесячно</option><option value="yearly">Ежегодно</option></select></div>
+<div class="field"><label>Дата начала / первого платежа</label><input id="paymentDate" type="date"></div>
 </div>
-<button class="primary" id="addPayment">Добавить платёж</button>
+<div class="grid">
+<div class="field"><label>Дата окончания (необязательно)</label><input id="paymentEnd" type="date"></div>
+<div class="field"><label>Если дата выпала на выходной</label><select id="paymentWeekend"><option value="same">В тот же день</option><option value="before">Накануне, в пятницу</option></select></div>
+</div>
+<div class="grid">
+<div class="field"><label>Категория расхода</label><select id="paymentCategory"><option>Коммунальные услуги</option><option>Связь и интернет</option><option>Кредиты</option><option>Подписки</option><option>Дом и быт</option><option>Другое</option></select></div>
+<div class="field"><label>Списывать со счёта</label><select id="paymentAccount"></select></div>
+</div>
+<button class="primary" id="addPayment">Добавить регулярный платёж</button>
+<p class="empty">Оплата не списывается автоматически. После вашего подтверждения операция появится в расходах, а дата следующего платежа обновится.</p>
 <div id="paymentList" class="empty">Регулярных платежей пока нет</div>
 </section>
 
@@ -307,8 +316,41 @@ function addLoan(){
 }
 function addPayment(){
   if(!val('paymentName')||num('paymentAmount')<=0)return alert('Укажите название и сумму');
-  db.payments.push({id:makeId(),name:val('paymentName'),amount:num('paymentAmount'),period:val('paymentPeriod'),date:val('paymentDate')});
-  ['paymentName','paymentAmount','paymentDate'].forEach(id=>$(id).value='');
+  if(!val('paymentDate'))return alert('Укажите дату первого платежа');
+  if(!val('paymentAccount'))return alert('Сначала добавьте счёт');
+  if(val('paymentEnd')&&val('paymentEnd')<val('paymentDate'))return alert('Дата окончания не может быть раньше даты начала');
+  db.payments.push({id:makeId(),name:val('paymentName'),amount:num('paymentAmount'),period:val('paymentPeriod'),date:val('paymentDate'),end:val('paymentEnd'),weekend:val('paymentWeekend'),category:val('paymentCategory'),account:val('paymentAccount')});
+  ['paymentName','paymentAmount','paymentDate','paymentEnd'].forEach(id=>$(id).value='');
+  save();
+}
+function paymentDateOnly(value){return new Date(value+'T12:00:00');}
+function paymentDisplayDate(p){
+  const d=paymentDateOnly(p.date);
+  if(p.weekend==='before'&&(d.getDay()===6||d.getDay()===0))d.setDate(d.getDate()-(d.getDay()===6?1:2));
+  return d.toLocaleDateString('ru-RU');
+}
+function shiftPaymentDate(value,period){
+  const d=paymentDateOnly(value);
+  if(period==='daily')d.setDate(d.getDate()+1);
+  else if(period==='weekly')d.setDate(d.getDate()+7);
+  else if(period==='fortnight')d.setDate(d.getDate()+14);
+  else if(period==='yearly'){const m=d.getMonth(),day=d.getDate();d.setDate(1);d.setFullYear(d.getFullYear()+1);d.setMonth(m);d.setDate(Math.min(day,new Date(d.getFullYear(),m+1,0).getDate()));}
+  else {const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+1);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));}
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function editPayment(id){
+  const p=db.payments.find(x=>x.id===id);if(!p)return;
+  const amount=Number(prompt('Новая сумма платежа:',p.amount));
+  if(!Number.isFinite(amount)||amount<=0)return;
+  p.amount=amount;save();
+}
+function confirmPayment(id){
+  const p=db.payments.find(x=>x.id===id);if(!p)return;
+  if(!db.accounts.some(a=>a.id===p.account))return alert('Для этого платежа не выбран счёт. Удалите запись и добавьте её заново, указав счёт.');
+  if(!confirm('Подтвердить оплату «'+p.name+'» на сумму '+money(p.amount)+'? Она будет записана в расходы.'))return;
+  db.operations.push({id:makeId(),type:'expense',amount:Number(p.amount),category:p.category||'Регулярный платёж',account:p.account,date:today,note:'Регулярный платёж: '+p.name});
+  const next=shiftPaymentDate(p.date,p.period||'monthly');
+  if(p.end&&next>p.end)db.payments=db.payments.filter(x=>x.id!==id);else p.date=next;
   save();
 }
 function addGoal(){
@@ -368,7 +410,7 @@ function render(){
   $('homeOperations').textContent=db.operations.length;
   $('homeDebts').textContent=db.debts.filter(d=>d.paid<d.amount).length;
   $('homeGoals').textContent=db.goals.length;
-  options('opAccount');options('transferFrom');options('transferTo');
+  options('opAccount');options('transferFrom');options('transferTo');options('paymentAccount');
   $('accountList').innerHTML=db.accounts.length?db.accounts.map(a=>'<div class="item"><div><b>🏦 '+safe(a.name)+'</b><small>Начальный остаток: '+money(a.initial)+'</small></div><div class="amount">'+money(accountBalance(a.id))+' <button class="danger" onclick="removeItem(\'accounts\',\''+a.id+'\')">Удалить</button></div></div>').join(''):empty('Счета пока не добавлены');
   const accountName=id=>db.accounts.find(a=>a.id===id)?.name||'Счёт';
   const ops=[...db.operations].sort((a,b)=>b.date.localeCompare(a.date));
@@ -384,7 +426,7 @@ function render(){
   }).join(''):empty('Бюджеты пока не заданы');
   $('debtList').innerHTML=db.debts.length?db.debts.map(d=>'<div class="item"><div><b>'+(d.direction==='theyOwe'?'Мне должны: ':'Я должна: ')+safe(d.person)+'</b><small>Дата: '+safe(d.date)+' · Срок: '+safe(d.due||'не указан')+' · Остаток: '+money(d.amount-d.paid)+'</small></div><div><b>'+money(d.amount)+'</b><div class="actions"><button class="secondary" onclick="payDebt(\''+d.id+'\')">Погасить</button><button class="danger" onclick="removeItem(\'debts\',\''+d.id+'\')">Удалить</button></div></div></div>').join(''):empty('Долгов пока нет');
   $('loanList').innerHTML=db.loans.length?db.loans.map(l=>'<div class="item"><div><b>'+safe(l.name)+'</b><small>'+safe(l.bank)+' · Платёж: '+money(l.payment)+' · Следующая дата: '+safe(l.due||'не указана')+'</small></div><div><b>'+money(l.balance)+'</b><button class="danger" onclick="removeItem(\'loans\',\''+l.id+'\')">Удалить</button></div></div>').join(''):empty('Кредитов пока нет');
-  $('paymentList').innerHTML=db.payments.length?db.payments.map(p=>'<div class="item"><div><b>'+safe(p.name)+'</b><small>'+safe(p.period)+' · Следующая дата: '+safe(p.date||'не указана')+'</small></div><div><b>'+money(p.amount)+'</b><button class="danger" onclick="removeItem(\'payments\',\''+p.id+'\')">Удалить</button></div></div>').join(''):empty('Регулярных платежей пока нет');
+  $('paymentList').innerHTML=db.payments.length?db.payments.map(p=>'<div class="item"><div style="min-width:0"><b>🔁 '+safe(p.name)+'</b><small>'+safe(({daily:'Ежедневно',weekly:'Еженедельно',fortnight:'Каждые 2 недели',monthly:'Ежемесячно',yearly:'Ежегодно'})[p.period]||p.period||'Ежемесячно')+' · Следующая дата: '+safe(paymentDisplayDate(p))+(p.end?' · До: '+safe(p.end):'')+' · '+safe(p.category||'Регулярный платёж')+'</small><div class="actions"><button class="secondary" onclick="confirmPayment(\''+p.id+'\')">Подтвердить оплату</button><button class="secondary" onclick="editPayment(\''+p.id+'\')">Изменить сумму</button><button class="danger" onclick="removeItem(\'payments\',\''+p.id+'\')">Удалить</button></div></div><b>'+money(p.amount)+'</b></div>').join(''):empty('Регулярных платежей пока нет');
   $('goalList').innerHTML=db.goals.length?db.goals.map(g=>{
     const pct=Math.min(100,g.saved/(g.target||1)*100);
     return '<div class="item"><div style="width:100%"><b>🎯 '+safe(g.name)+'</b><small>Накоплено: '+money(g.saved)+' из '+money(g.target)+'</small><div class="progress"><span style="width:'+pct+'%"></span></div></div><div class="actions"><button class="secondary" onclick="addToGoal(\''+g.id+'\')">Пополнить</button><button class="danger" onclick="removeItem(\'goals\',\''+g.id+'\')">Удалить</button></div></div>';
@@ -438,6 +480,7 @@ $('importData').onclick=()=>{
 };
 $('opDate').value=today;
 $('debtDate').value=today;
+$('paymentDate').value=today;
 render();
 </script>
 </body>
