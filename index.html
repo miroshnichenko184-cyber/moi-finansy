@@ -179,6 +179,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <section class="panel" id="accounts">
 <h2>Мои счета</h2>
 <div class="field"><label>Название счёта</label><input id="accountName" placeholder="Например, Наличные или Карта"></div>
+<div class="field"><label>Значок счёта</label><select id="accountIcon"><option>💳</option><option>💵</option><option>👛</option><option>🏦</option><option>💰</option><option>🐷</option><option>💼</option><option>🪙</option><option>📱</option><option>🏧</option><option>🎯</option></select></div>
 <div class="field"><label>Начальный остаток, ₽</label><input id="accountBalance" type="number" step="0.01" placeholder="0"></div>
 <button class="primary" id="addAccount">Добавить счёт</button>
 <h3>Перевод между счетами</h3>
@@ -352,7 +353,8 @@ function empty(text){return '<p class="empty">'+text+'</p>'}
 function options(id, selected){
   const el=$(id);
   if(!db.accounts.length){el.innerHTML='<option value="">Сначала добавьте счёт</option>';return}
-  el.innerHTML=db.accounts.map(a=>'<option value="'+a.id+'" '+(a.id===selected?'selected':'')+'>'+safe(a.name)+'</option>').join('');
+  const preferred=selected||(['opAccount','homeExpenseAccount','homeIncomeAccount','paymentAccount'].includes(id)?db.defaultAccountId:null);
+  el.innerHTML=db.accounts.map(a=>'<option value="'+a.id+'" '+(a.id===preferred?'selected':'')+'>'+safe(a.icon||'💳')+' '+safe(a.name)+(a.hidden?' · скрыт':'')+'</option>').join('');
 }
 function accountBalance(id){
   const a=db.accounts.find(x=>x.id===id);
@@ -432,10 +434,15 @@ function editOperation(id){
   Object.assign(o,{amount,category:catText.trim(),date,account:account.id,note:note.trim()});
   save();
 }
+function saveAccountIcon(id){const a=db.accounts.find(x=>x.id===id);if(!a)return;a.icon=val('accountIcon_'+id)||'💳';save();}
+function setDefaultAccount(id){if(!db.accounts.some(a=>a.id===id))return;db.defaultAccountId=id;save();}
+function toggleAccountHidden(id){const a=db.accounts.find(x=>x.id===id);if(!a)return;a.hidden=!a.hidden;save();}
 function addAccount(){
   const name=val('accountName');
   if(!name)return alert('Введите название счёта');
-  db.accounts.push({id:makeId(),name,initial:num('accountBalance')});
+  const id=makeId();
+  db.accounts.push({id,name,initial:num('accountBalance'),icon:val('accountIcon')||'💳',hidden:false});
+  if(!db.defaultAccountId)db.defaultAccountId=id;
   $('accountName').value='';$('accountBalance').value='';
   save();
 }
@@ -643,7 +650,7 @@ function render(){
   $('homeDebts').textContent=db.debts.filter(d=>d.paid<d.amount).length;
   $('homeGoals').textContent=db.goals.length;
   options('opAccount');options('transferFrom');options('transferTo');options('paymentAccount');
-  $('accountList').innerHTML=db.accounts.length?db.accounts.map(a=>'<div class="item"><div><b>🏦 '+safe(a.name)+'</b><small>Начальный остаток: '+money(a.initial)+'</small></div><div class="amount">'+money(accountBalance(a.id))+' <button class="danger" onclick="removeItem(\'accounts\',\''+a.id+'\')">Удалить</button></div></div>').join(''):empty('Счета пока не добавлены');
+  $('accountList').innerHTML=db.accounts.length?db.accounts.map(a=>'<div class="item"><div style="min-width:0;flex:1"><b>'+safe(a.icon||'💳')+' '+safe(a.name)+'</b><small>Начальный остаток: '+money(a.initial)+(a.id===db.defaultAccountId?' · ⭐ Основной счёт':'')+(a.hidden?' · Скрыт с главной':'')+'</small><div class="actions"><select id="accountIcon_'+a.id+'" aria-label="Значок счёта"><option '+((a.icon||'💳')==='💳'?'selected':'')+'>💳</option><option '+(a.icon==='💵'?'selected':'')+'>💵</option><option '+(a.icon==='👛'?'selected':'')+'>👛</option><option '+(a.icon==='🏦'?'selected':'')+'>🏦</option><option '+(a.icon==='💰'?'selected':'')+'>💰</option><option '+(a.icon==='🐷'?'selected':'')+'>🐷</option><option '+(a.icon==='💼'?'selected':'')+'>💼</option><option '+(a.icon==='🪙'?'selected':'')+'>🪙</option><option '+(a.icon==='📱'?'selected':'')+'>📱</option><option '+(a.icon==='🏧'?'selected':'')+'>🏧</option><option '+(a.icon==='🎯'?'selected':'')+'>🎯</option></select><button class="secondary" onclick="saveAccountIcon(\\''+a.id+'\\')">Сохранить значок</button><button class="secondary" onclick="setDefaultAccount(\\''+a.id+'\\')">Сделать основным</button><button class="secondary" onclick="toggleAccountHidden(\\''+a.id+'\\')">'+(a.hidden?'Показывать':'Скрыть с главной')+'</button></div></div><div class="amount">'+money(accountBalance(a.id))+' <button class="danger" onclick="removeItem(\\'accounts\\',\\''+a.id+'\\')">Удалить</button></div></div>').join(''):empty('Счета пока не добавлены');
   const accountName=id=>db.accounts.find(a=>a.id===id)?.name||'Счёт';
   const ops=[...db.operations].sort((a,b)=>b.date.localeCompare(a.date));
   $('operationList').innerHTML=ops.length?ops.map(o=>{
