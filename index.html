@@ -41,6 +41,7 @@ button.danger{background:#fff0f1;color:var(--red);border:0;border-radius:9px;pad
 .income{color:var(--green)}.expense{color:var(--red)}
 .empty{color:var(--muted);font-size:14px;padding:12px 0}
 .statcards{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.statcards>.dashboard-tile{display:block;width:100%;text-align:left;border:0;font:inherit;color:inherit;cursor:pointer;background:var(--light);border-radius:12px;padding:12px}.statcards>.dashboard-tile:active{transform:scale(.98)}.statcards>.dashboard-tile:focus-visible{outline:2px solid var(--purple)}
 .statcards div{background:var(--light);border-radius:12px;padding:12px}
 .statcards b{display:block;font-size:18px;margin-top:6px}
 .progress{height:9px;background:#eeeaf3;border-radius:8px;overflow:hidden;margin:8px 0}
@@ -121,10 +122,14 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <section class="panel active" id="home">
 <h2>Обзор финансов</h2>
 <div class="statcards">
-<div>Мои счета<b id="homeAccounts">0</b></div>
-<div>Операции<b id="homeOperations">0</b></div>
-<div>Активные долги<b id="homeDebts">0</b><small>Сумма долгов всего: <strong id="homeDebtTotal">0 ₽</strong></small></div>
-<div>Финансовые цели<b id="homeGoals">0</b></div>
+<button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=accounts]').click()">Мои счета<b id="homeAccounts">0</b></button>
+<button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=operations]').click()">Операции<b id="homeOperations">0</b></button>
+<button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=debts]').click()">Активные долги<b id="homeDebts">0</b></button>
+<button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=goals]').click()">Финансовые цели<b id="homeGoals">0</b></button>
+</div>
+<div class="debt-summary">
+<div><small>💚 Мне должны</small><b id="homeTheyOwe" class="debt-in">0 ₽</b></div>
+<div><small>❤️ Я должна</small><b id="homeIOwe" class="debt-out">0 ₽</b></div>
 </div>
 <h3>Быстро добавить операцию</h3>
 <div class="home-quick-grid">
@@ -649,7 +654,10 @@ function render(){
   $('homeOperations').textContent=db.operations.length;
   const activeDebts=db.debts.filter(d=>Number(d.amount||0)>Number(d.paid||0));
   $('homeDebts').textContent=activeDebts.length;
-  $('homeDebtTotal').textContent=money(activeDebts.reduce((sum,d)=>sum+Math.max(0,Number(d.amount||0)-Number(d.paid||0)),0));
+  const theyOwe=activeDebts.filter(d=>d.direction==='theyOwe').reduce((sum,d)=>sum+Math.max(0,Number(d.amount||0)-Number(d.paid||0)),0);
+  const iOwe=activeDebts.filter(d=>d.direction==='iOwe').reduce((sum,d)=>sum+Math.max(0,Number(d.amount||0)-Number(d.paid||0)),0);
+  $('homeTheyOwe').textContent=money(theyOwe);
+  $('homeIOwe').textContent=money(iOwe);
   $('homeGoals').textContent=db.goals.length;
   options('opAccount');options('transferFrom');options('transferTo');options('paymentAccount');
   $('accountList').innerHTML=db.accounts.length?db.accounts.map(a=>'<div class="item"><div style="min-width:0;flex:1"><b>'+safe(a.icon||'💳')+' '+safe(a.name)+'</b><small>Начальный остаток: '+money(a.initial)+(a.id===db.defaultAccountId?' · ⭐ Основной счёт':'')+(a.hidden?' · Скрыт с главной':'')+'</small><div class="actions"><select id="accountIcon_'+a.id+'" aria-label="Значок счёта"><option '+((a.icon||'💳')==='💳'?'selected':'')+'>💳</option><option '+(a.icon==='💵'?'selected':'')+'>💵</option><option '+(a.icon==='👛'?'selected':'')+'>👛</option><option '+(a.icon==='🏦'?'selected':'')+'>🏦</option><option '+(a.icon==='💰'?'selected':'')+'>💰</option><option '+(a.icon==='🐷'?'selected':'')+'>🐷</option><option '+(a.icon==='💼'?'selected':'')+'>💼</option><option '+(a.icon==='🪙'?'selected':'')+'>🪙</option><option '+(a.icon==='📱'?'selected':'')+'>📱</option><option '+(a.icon==='🏧'?'selected':'')+'>🏧</option><option '+(a.icon==='🎯'?'selected':'')+'>🎯</option></select><button class="secondary" data-id="'+a.id+'" onclick="saveAccountIcon(this.dataset.id)">Сохранить значок</button><button class="secondary" data-id="'+a.id+'" onclick="setDefaultAccount(this.dataset.id)">Сделать основным</button><button class="secondary" data-id="'+a.id+'" onclick="toggleAccountHidden(this.dataset.id)">'+(a.hidden?'Показывать':'Скрыть с главной')+'</button></div></div><div class="amount">'+money(accountBalance(a.id))+' <button class="danger" data-id="'+a.id+'" onclick="removeItem(\'accounts\',this.dataset.id)">Удалить</button></div></div>').join(''):empty('Счета пока не добавлены');
