@@ -376,7 +376,7 @@ function render(){
   $('homeAccounts').textContent=db.accounts.length;
   $('homeOperations').textContent=db.operations.length;
   const activeDebts=db.debts.filter(d=>(Number(d.amount)||0)>(Number(d.paid)||0));
-  $('homeDebts').textContent=activeDebts.length;
+  $('homeDebts').textContent=money(activeDebts.reduce((sum,d)=>sum+Math.max(0,(Number(d.amount)||0)-(Number(d.paid)||0)),0));
   const theyOwe=activeDebts.filter(d=>d.direction==='theyOwe').reduce((sum,d)=>sum+Math.max(0,(Number(d.amount)||0)-(Number(d.paid)||0)),0);
   const iOwe=activeDebts.filter(d=>d.direction==='iOwe').reduce((sum,d)=>sum+Math.max(0,(Number(d.amount)||0)-(Number(d.paid)||0)),0);
   $('homeTheyOwe').textContent=money(theyOwe);
