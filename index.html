@@ -335,7 +335,7 @@ const defaultCategories = [
 ];
 let db = JSON.parse(localStorage.getItem('myFinanceData') || '{"accounts":[],"operations":[],"budgets":[],"debts":[],"loans":[],"payments":[],"goals":[],"shopping":[]}');
 ['accounts','operations','budgets','debts','loans','payments','goals','shopping'].forEach(k=>{if(!Array.isArray(db[k]))db[k]=[]});
-if(!Array.isArray(db.categories))db.categories=defaultCategories.map(x=>({...x,id:makeId(),active:true}));
+if(!Array.isArray(db.categories)||db.categories.length===0)db.categories=defaultCategories.map(x=>({...x,id:makeId(),active:true}));
 else defaultCategories.forEach(d=>{if(!db.categories.some(x=>x.type===d.type&&x.name===d.name))db.categories.push({...d,id:makeId(),active:true})});
 db.categories.forEach(x=>{if(x.active===undefined)x.active=true;if(!x.icon)x.icon='✨';if(!x.id)x.id=makeId()});
 
@@ -649,7 +649,7 @@ function render(){
   $('operationList').innerHTML=ops.length?ops.map(o=>{
     const transfer=o.type==='transfer';
     const title=transfer?'Перевод: '+safe(accountName(o.from))+' → '+safe(accountName(o.to)):safe(o.category);
-    return '<div class="item"><div><b>'+title+'</b><small>'+safe(o.date)+' · '+(transfer?'Перевод':safe(accountName(o.account)))+(o.note?' · '+safe(o.note):'')+'</small></div><div class="amount '+(o.type==='income'?'income':o.type==='expense'?'expense':'')+'">'+(o.type==='income'?'+':o.type==='expense'?'−':'')+money(o.amount)+' '+(transfer?'':'<button class="secondary" onclick="editOperation(\\''+o.id+'\\')">Изменить</button>')+' <button class="danger" onclick="removeItem(\\'operations\\',\\''+o.id+'\\')">Удалить</button></div></div>';
+    return '<div class="item"><div><b>'+title+'</b><small>'+safe(o.date)+' · '+(transfer?'Перевод':safe(accountName(o.account)))+(o.note?' · '+safe(o.note):'')+'</small></div><div class="amount '+(o.type==='income'?'income':o.type==='expense'?'expense':'')+'">'+(o.type==='income'?'+':o.type==='expense'?'−':'')+money(o.amount)+' '+(transfer?'':'<button class="secondary" onclick="editOperation(\''+o.id+'\')">Изменить</button>')+' <button class="danger" onclick="removeItem(\'operations\',\''+o.id+'\')">Удалить</button></div></div>';
   }).join(''):empty('Операций пока нет');
   $('recentOperations').innerHTML=ops.length?ops.slice(0,5).map(o=>'<div class="item"><div>'+safe(o.category||'Перевод')+'<small>'+safe(o.date)+'</small></div><b>'+money(o.amount)+'</b></div>').join(''):empty('Операций пока нет');
   $('budgetList').innerHTML=db.budgets.length?db.budgets.map(b=>{
