@@ -83,7 +83,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 .calendar-day-totals{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:9px 0}
 .calendar-operation{display:flex;justify-content:space-between;gap:8px;padding:10px;border-radius:10px;margin:6px 0;background:#f8f7fa}
 .calendar-operation.income-row{background:#f0faf4;color:#176b47}
-.calendar-operation.expense-row{background:#fff3f3;color:#a93645}
+.calendar-operation.expense-row{background:#fff3f3;color:#a93645}.calendar-operation.planned-row{border:1px dashed currentColor}
 @media(max-width:520px){.home-quick-grid{grid-template-columns:1fr}.calendar-grid button{min-height:43px}}
 @media(max-width:520px){main{padding:10px}.grid{grid-template-columns:1fr}.balance strong{font-size:26px}}
 </style>
@@ -554,6 +554,24 @@ function renderHomeCalendar(){
  const cells=Math.ceil((offset+days)/7)*7;
  const byDate={};
  db.operations.forEach(o=>{if(o.type!=='income'&&o.type!=='expense')return;(byDate[o.date]??=[]).push(o)});
+ // Добавляем в календарь будущие даты активных регулярных платежей.
+ const monthStart=year+'-'+String(month+1).padStart(2,'0')+'-01';
+ const monthEnd=year+'-'+String(month+1).padStart(2,'0')+'-'+String(days).padStart(2,'0');
+ db.payments.forEach(p=>{
+  if(!p.date||!p.period)return;
+  let due=p.date,guard=0;
+  while(due<=monthEnd&&guard++<600){
+   const effective=new Date(due+'T12:00:00');
+   if(p.weekend==='before'&&(effective.getDay()===6||effective.getDay()===0))effective.setDate(effective.getDate()-(effective.getDay()===6?1:2));
+   const date=effective.getFullYear()+'-'+String(effective.getMonth()+1).padStart(2,'0')+'-'+String(effective.getDate()).padStart(2,'0');
+   if(date>=monthStart&&date<=monthEnd&&(!p.end||due<=p.end)){
+    (byDate[date]??=[]).push({id:'planned-'+p.id+'-'+due,type:'expense',amount:Number(p.amount||0),category:p.category||'Регулярный платёж',account:p.account,note:'Плановый платёж: '+p.name,planned:true});
+   }
+   const next=shiftPaymentDate(due,p.period);
+   if(next<=due)break;
+   due=next;
+  }
+ });
  let html='';
  for(let i=0;i<cells;i++){
   const day=i-offset+1;
@@ -566,12 +584,12 @@ function renderHomeCalendar(){
  $('homeCalendarGrid').innerHTML=html;
  const selected=byDate[calendarSelectedDate]||[];
  const d=new Date(calendarSelectedDate+'T12:00:00');
- $('calendarSelectedTitle').textContent='Операции за '+d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
+ $('calendarSelectedTitle').textContent='Операции и планы за '+d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
  const inc=selected.filter(o=>o.type==='income').reduce((a,o)=>a+Number(o.amount||0),0);
  const exp=selected.filter(o=>o.type==='expense').reduce((a,o)=>a+Number(o.amount||0),0);
  $('calendarDayIncome').textContent=money(inc);$('calendarDayExpense').textContent=money(exp);
  const accountName=id=>db.accounts.find(a=>a.id===id)?.name||'Счёт';
- $('calendarDayList').innerHTML=selected.length?selected.map(o=>'<div class="calendar-operation '+(o.type==='income'?'income-row':'expense-row')+'"><span><b>'+(o.type==='income'?'＋':'−')+' '+safe(o.category||'Без категории')+'</b><small>'+safe(accountName(o.account))+(o.note?' · '+safe(o.note):'')+'</small></span><b>'+money(o.amount)+'</b></div>').join(''):empty('На эту дату операций нет');
+ $('calendarDayList').innerHTML=selected.length?selected.map(o=>'<div class="calendar-operation '+(o.type==='income'?'income-row':'expense-row')+(o.planned?' planned-row':'')+'"><span><b>'+(o.type==='income'?'＋':'−')+' '+safe(o.category||'Без категории')+'</b><small>'+(o.planned?'📅 План · ':'')+safe(accountName(o.account))+(o.note?' · '+safe(o.note):'')+'</small></span><b>'+money(o.amount)+'</b></div>').join(''):empty('На эту дату операций и плановых платежей нет');
 }
 function render(){
   renderCategoryEditor();
