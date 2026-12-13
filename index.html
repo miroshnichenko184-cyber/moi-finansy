@@ -848,13 +848,19 @@ function renderHomeCalendar(){
    if(p.weekend==='before'&&(effective.getDay()===6||effective.getDay()===0))effective.setDate(effective.getDate()-(effective.getDay()===6?1:2));
    const date=effective.getFullYear()+'-'+String(effective.getMonth()+1).padStart(2,'0')+'-'+String(effective.getDate()).padStart(2,'0');
    if(date>=monthStart&&date<=monthEnd&&(!p.end||due<=p.end)){
-    (byDate[date]??=[]).push({id:'planned-'+p.id+'-'+due,type:p.type==='income'?'income':p.type==='debt_return'?'debt_return':'expense',amount:Number(p.amount||0),category:p.category||'Регулярный платёж',account:p.account,date, note:'Плановая операция: '+p.name,planned:true});
+    (byDate[date]??=[]).push({id:'planned-'+p.id+'-'+due,type:p.type==='income'?'income':p.type==='debt_return'?'debt_return':'expense',amount:Number(p.amount||0),category:p.category||'Регулярный платёж',account:p.account,date,debtId:p.type==='debt_return'?p.debtId:undefined,note:'Плановая операция: '+p.name,planned:true});
    }
    const next=shiftPaymentDate(due,p.period,p.anchorDay||Number(String(p.date).slice(-2)));
    if(next<=due)break;
    due=next;
   }
  });
+ // Нормализуем прогноз возврата долгов: будущие поступления не могут превышать остаток долга.
+ // Клонируем события, чтобы не менять реальные операции в локальной базе.
+ Object.keys(byDate).forEach(date=>{byDate[date]=byDate[date].map(o=>({...o}));});
+ const debtForecastRemaining=new Map(db.debts.map(d=>[d.id,Math.max(0,Number(d.amount||0)-Number(d.paid||0))]));
+ const futureDebtEvents=Object.values(byDate).flat().filter(o=>o.type==='debt_return'&&o.date>today&&o.debtId&&debtForecastRemaining.has(o.debtId)).sort((a,b)=>a.date.localeCompare(b.date));
+ futureDebtEvents.forEach(o=>{const remaining=debtForecastRemaining.get(o.debtId)||0;o.amount=Math.min(Math.max(0,Number(o.amount||0)),remaining);debtForecastRemaining.set(o.debtId,Math.max(0,remaining-o.amount));});
  // Ежемесячные платежи по кредитам и ипотеке тоже показываем как плановые расходы.
  db.loans.forEach(loan=>{
   if(!loan.due||Number(loan.payment||0)<=0)return;
