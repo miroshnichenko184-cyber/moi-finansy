@@ -99,6 +99,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <section class="balance">
 <small>Общий остаток на счетах</small>
 <strong id="totalBalance">0 ₽</strong>
+<div id="homeAccountBalances" style="display:grid;gap:7px;margin:10px 0 14px;text-align:left"></div>
 <div class="summary">
 <div>Доходы за месяц<b id="monthIncome" class="income">0 ₽</b></div>
 <div>Расходы за месяц<b id="monthExpense" class="expense">0 ₽</b></div>
@@ -653,6 +654,8 @@ function render(){
   renderHomeCalendar();
   const total=db.accounts.reduce((s,a)=>s+accountBalance(a.id),0);
   $('totalBalance').textContent=money(total);
+  const visibleAccounts=db.accounts.filter(a=>!a.hidden);
+  $('homeAccountBalances').innerHTML=visibleAccounts.length?visibleAccounts.map(a=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 10px;background:rgba(255,255,255,.55);border-radius:10px"><span>'+safe(a.icon||'💳')+' '+safe(a.name)+'</span><b>'+money(accountBalance(a.id))+'</b></div>').join(''):'<small style="text-align:center">Нет счетов для отображения</small>';
   const now=new Date(),month=now.getMonth(),year=now.getFullYear();
   const current=db.operations.filter(o=>{const d=new Date(o.date+'T12:00:00');return d.getMonth()===month&&d.getFullYear()===year});
   $('monthIncome').textContent=money(current.filter(o=>o.type==='income').reduce((s,o)=>s+o.amount,0));
