@@ -398,9 +398,16 @@ function walletForecastHtml(){
  const salary=db.operations.filter(o=>o.type==='income'&&o.account===wallet.id&&o.date>today&&/зарплат/i.test(String(o.category||'')+' '+String(o.note||''))).sort((a,b)=>a.date.localeCompare(b.date))[0];
  if(!salary)return '<p>Чтобы рассчитать дневной лимит, добавьте ожидаемую зарплату как доход на счёт «Кошелёк» с будущей датой. До фактического поступления она не изменит реальный остаток.</p>';
  const days=Math.max(1,Math.round((new Date(salary.date+'T12:00:00')-new Date(today+'T12:00:00'))/86400000));
- let plannedIncome=0,plannedExpenses=0,regularExpenses=0;
+ let plannedIncome=0,plannedExpenses=0,regularExpenses=0,transferIn=0,transferOut=0;
+ const sameOperation=(date,type,account,amount)=>db.operations.some(o=>o.date===date&&o.type===type&&o.account===account&&Math.abs(Number(o.amount||0)-Number(amount||0))<0.005);
  db.operations.forEach(o=>{
-  if(o.date<=today||o.date>=salary.date||o.account!==wallet.id)return;
+  if(!o.date||o.date<=today||o.date>=salary.date)return;
+  if(o.type==='transfer'){
+   if(o.to===wallet.id)transferIn+=Number(o.amount||0);
+   if(o.from===wallet.id)transferOut+=Number(o.amount||0);
+   return;
+  }
+  if(o.account!==wallet.id)return;
   if(o.type==='income'||o.type==='debt_return')plannedIncome+=Number(o.amount||0);
   if(o.type==='expense')plannedExpenses+=Number(o.amount||0);
  });
@@ -413,14 +420,32 @@ function walletForecastHtml(){
    const effective=paymentDateOnly(due);
    if(p.weekend==='before'&&(effective.getDay()===6||effective.getDay()===0))effective.setDate(effective.getDate()-(effective.getDay()===6?1:2));
    const effectiveDate=effective.getFullYear()+'-'+String(effective.getMonth()+1).padStart(2,'0')+'-'+String(effective.getDate()).padStart(2,'0');
-   if(effectiveDate>=today&&(!p.end||due<=p.end)){if(p.type==='income'||p.type==='debt_return')plannedIncome+=Number(p.amount||0);else regularExpenses+=Number(p.amount||0);}
+   if(effectiveDate>=today&&(!p.end||due<=p.end)){
+    const type=p.type==='income'?'income':p.type==='debt_return'?'debt_return':'expense';
+    if(!sameOperation(effectiveDate,type,p.account,p.amount)){
+     if(type==='income'||type==='debt_return')plannedIncome+=Number(p.amount||0);
+     else regularExpenses+=Number(p.amount||0);
+    }
+   }
    const next=shiftPaymentDate(due,p.period);if(next<=due)break;due=next;
   }
  });
+ db.loans.forEach(loan=>{
+  if(!loan.due||Number(loan.payment||0)<=0)return;
+  let due=loan.due,guard=0;
+  while(due<today&&guard++<10000){const next=shiftPaymentDate(due,'monthly');if(next<=due)break;due=next;}
+  guard=0;
+  while(due<salary.date&&guard++<10000){
+   const alreadyPlanned=db.operations.some(o=>o.date===due&&o.type==='expense'&&Math.abs(Number(o.amount||0)-Number(loan.payment))<0.005&&(String(o.note||'').includes(String(loan.name||''))||String(o.category||'')==='Кредиты и ипотека'));
+   const inRecurring=db.payments.some(p=>p.type==='expense'&&p.account===wallet.id&&p.date===due&&Math.abs(Number(p.amount||0)-Number(loan.payment))<0.005);
+   if(due>=today&&!alreadyPlanned&&!inRecurring)regularExpenses+=Number(loan.payment);
+   const next=shiftPaymentDate(due,'monthly');if(next<=due)break;due=next;
+  }
+ });
  const current=accountBalance(wallet.id);
- const forecast=current+plannedIncome-plannedExpenses-regularExpenses;
+ const forecast=current+plannedIncome-plannedExpenses-regularExpenses+transferIn-transferOut;
  const daily=Math.max(0,forecast)/days;
- const details='<div style="display:grid;gap:8px"><div style="display:flex;justify-content:space-between;gap:10px"><span>Сейчас в кошельке</span><b>'+money(current)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Ожидаемые доходы до зарплаты</span><b class="income">+'+money(plannedIncome)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Плановые расходы</span><b class="expense">−'+money(plannedExpenses)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Регулярные платежи</span><b class="expense">−'+money(regularExpenses)+'</b></div><hr><div style="display:flex;justify-content:space-between;gap:10px"><span>Прогнозный остаток перед зарплатой</span><b>'+money(forecast)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Зарплата ожидается</span><b>'+new Date(salary.date+'T12:00:00').toLocaleDateString('ru-RU')+' · '+money(salary.amount)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Дней до зарплаты</span><b>'+days+'</b></div><div style="padding:12px;border-radius:12px;background:#eee8fa;display:flex;justify-content:space-between;gap:10px"><strong>Можно тратить в день</strong><strong>'+money(daily)+'</strong></div><small>Лимит автоматически пересчитывается по фактическому остатку. Неиспользованные деньги остаются в кошельке и увеличивают доступный остаток следующих дней. Переводы между «Кошельком» и «Кубышкой» не считаются доходом или расходом: перевод в кошелёк увеличит его фактический остаток.</small></div>';
+ const details='<div style="display:grid;gap:8px"><div style="display:flex;justify-content:space-between;gap:10px"><span>Сейчас в кошельке</span><b>'+money(current)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Ожидаемые доходы и возвраты долгов</span><b class="income">+'+money(plannedIncome)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Плановые расходы</span><b class="expense">−'+money(plannedExpenses)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Регулярные платежи и кредиты</span><b class="expense">−'+money(regularExpenses)+'</b></div>'+(transferIn||transferOut?'<div style="display:flex;justify-content:space-between;gap:10px"><span>Внутренние переводы (не доход/расход)</span><b>'+(transferIn?'+':'')+money(transferIn-transferOut)+'</b></div>':'')+'<hr><div style="display:flex;justify-content:space-between;gap:10px"><span>Прогнозный остаток перед зарплатой</span><b>'+money(forecast)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Зарплата ожидается</span><b>'+new Date(salary.date+'T12:00:00').toLocaleDateString('ru-RU')+' · '+money(salary.amount)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Дней до зарплаты</span><b>'+days+'</b></div><div style="padding:12px;border-radius:12px;background:#eee8fa;display:flex;justify-content:space-between;gap:10px"><strong>Можно тратить в день</strong><strong>'+money(daily)+'</strong></div><small>В прогноз включены ожидаемые поступления, регулярные платежи и график кредитов. Переводы между «Кошельком» и «Кубышкой» изменяют остаток кошелька, но не считаются доходом или расходом. Повторно внесённые вручную регулярные операции не учитываются дважды.</small></div>';
  return details;
 }
 function renderWalletForecast(){
