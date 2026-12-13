@@ -399,6 +399,13 @@ function accountBalance(id){
   return total;
 }
 
+function setWalletReserve(){
+ const raw=prompt('Неприкосновенный резерв в рублях. Эта сумма будет вычитаться из денег, доступных для ежедневных трат:',String(Number(db.walletReserve||0)));
+ if(raw===null)return;
+ const amount=Number(String(raw).replace(',','.'));
+ if(!Number.isFinite(amount)||amount<0)return alert('Введите корректную сумму резерва (ноль или больше).');
+ db.walletReserve=amount;save();
+}
 function walletForecastHtml(){
  const wallet=db.accounts.find(a=>['кошелёк','кошелек'].includes(String(a.name||'').trim().toLocaleLowerCase('ru-RU')));
  if(!wallet)return '<p>Не найден счёт «Кошелёк». Добавьте его во вкладке «Счета».</p>';
@@ -458,8 +465,11 @@ function walletForecastHtml(){
  });
  const current=accountBalance(wallet.id);
  const forecast=current+plannedIncome-plannedExpenses-regularExpenses+transferIn-transferOut;
- const daily=Math.max(0,forecast)/days;
- const details='<div style="display:grid;gap:8px"><div style="display:flex;justify-content:space-between;gap:10px"><span>Сейчас в кошельке</span><b>'+money(current)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Ожидаемые доходы и возвраты долгов</span><b class="income">+'+money(plannedIncome)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Плановые расходы</span><b class="expense">−'+money(plannedExpenses)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Регулярные платежи и кредиты</span><b class="expense">−'+money(regularExpenses)+'</b></div>'+(transferIn||transferOut?'<div style="display:flex;justify-content:space-between;gap:10px"><span>Внутренние переводы (не доход/расход)</span><b>'+(transferIn?'+':'')+money(transferIn-transferOut)+'</b></div>':'')+'<hr><div style="display:flex;justify-content:space-between;gap:10px"><span>Прогнозный остаток перед зарплатой</span><b>'+money(forecast)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Зарплата ожидается</span><b>'+new Date(salary.date+'T12:00:00').toLocaleDateString('ru-RU')+' · '+money(salary.amount)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Дней до зарплаты</span><b>'+days+'</b></div><div style="padding:12px;border-radius:12px;background:#eee8fa;display:flex;justify-content:space-between;gap:10px"><strong>Можно тратить в день</strong><strong>'+money(daily)+'</strong></div><small>В прогноз включены ожидаемые поступления, регулярные платежи и график кредитов. Переводы между «Кошельком» и «Кубышкой» изменяют остаток кошелька, но не считаются доходом или расходом. Повторно внесённые вручную регулярные операции не учитываются дважды.</small></div>';
+ const reserve=Math.max(0,Number(db.walletReserve||0));
+ const spendable=forecast-reserve;
+ const daily=Math.max(0,spendable)/days;
+ const reserveWarning=spendable<0?'<div style="padding:10px;border-radius:10px;background:#fff0f0;color:#a52b36"><b>Внимание: прогноз ниже неприкосновенного резерва на '+money(Math.abs(spendable))+'. Новые траты могут привести к нехватке денег.</b></div>':'';
+ const details='<div style="display:grid;gap:8px"><div style="display:flex;justify-content:space-between;gap:10px"><span>Сейчас в кошельке</span><b>'+money(current)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Ожидаемые доходы и возвраты долгов</span><b class="income">+'+money(plannedIncome)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Плановые расходы</span><b class="expense">−'+money(plannedExpenses)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Регулярные платежи и кредиты</span><b class="expense">−'+money(regularExpenses)+'</b></div>'+(transferIn||transferOut?'<div style="display:flex;justify-content:space-between;gap:10px"><span>Внутренние переводы (не доход/расход)</span><b>'+(transferIn?'+':'')+money(transferIn-transferOut)+'</b></div>':'')+'<hr><div style="display:flex;justify-content:space-between;gap:10px"><span>Прогнозный остаток перед зарплатой</span><b>'+money(forecast)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Зарплата ожидается</span><b>'+new Date(salary.date+'T12:00:00').toLocaleDateString('ru-RU')+' · '+money(salary.amount)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Дней до зарплаты</span><b>'+days+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Неприкосновенный резерв</span><b>'+money(reserve)+' <button class="secondary" onclick="setWalletReserve()">Изменить</button></b></div>'+reserveWarning+'<div style="padding:12px;border-radius:12px;background:#eee8fa;display:flex;justify-content:space-between;gap:10px"><strong>Можно тратить в день</strong><strong>'+money(daily)+'</strong></div><small>Дневной лимит рассчитывается после вычета неприкосновенного резерва. В прогноз включены ожидаемые поступления, регулярные платежи и график кредитов. Переводы между «Кошельком» и «Кубышкой» изменяют остаток кошелька, но не считаются доходом или расходом. Повторно внесённые вручную регулярные операции не учитываются дважды.</small></div>';
  return details;
 }
 function renderWalletForecast(){
@@ -755,6 +765,7 @@ function payDebt(id){
   db.operations.push({id:makeId(),type:incoming?'debt_return':'expense',amount,category:incoming?'Возврат долга':'Погашение долга',account:accountId,date:today,note:(incoming?'Возврат от ':'Погашение долга: ')+d.person,debtId:d.id});
   d.paid=Math.min(Number(d.amount||0),Number(d.paid||0)+amount);
   if(d.paid>=Number(d.amount||0))db.payments=db.payments.filter(p=>p.debtId!==d.id);
+  else db.payments.filter(p=>p.debtId===d.id&&p.type==='debt_return').forEach(p=>{p.date=shiftPaymentDate(today,p.period||'monthly',p.anchorDay||Number(String(p.date).slice(-2)));});
   save();
 }
 function addToGoal(id){
