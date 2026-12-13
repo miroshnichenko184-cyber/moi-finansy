@@ -847,7 +847,7 @@ function renderHomeCalendar(){
    if(p.weekend==='before'&&(effective.getDay()===6||effective.getDay()===0))effective.setDate(effective.getDate()-(effective.getDay()===6?1:2));
    const date=effective.getFullYear()+'-'+String(effective.getMonth()+1).padStart(2,'0')+'-'+String(effective.getDate()).padStart(2,'0');
    if(date>=monthStart&&date<=monthEnd&&(!p.end||due<=p.end)){
-    (byDate[date]??=[]).push({id:'planned-'+p.id+'-'+due,type:p.type==='income'?'income':p.type==='debt_return'?'debt_return':'expense',amount:Number(p.amount||0),category:p.category||'Регулярный платёж',account:p.account,note:'Плановая операция: '+p.name,planned:true});
+    (byDate[date]??=[]).push({id:'planned-'+p.id+'-'+due,type:p.type==='income'?'income':p.type==='debt_return'?'debt_return':'expense',amount:Number(p.amount||0),category:p.category||'Регулярный платёж',account:p.account,date, note:'Плановая операция: '+p.name,planned:true});
    }
    const next=shiftPaymentDate(due,p.period,p.anchorDay||Number(String(p.date).slice(-2)));
    if(next<=due)break;
@@ -860,7 +860,7 @@ function renderHomeCalendar(){
   let due=loan.due,guard=0;
   while(due<=monthEnd&&guard++<600){
    if(due>=monthStart){
-    (byDate[due]??=[]).push({id:'planned-loan-'+loan.id+'-'+due,type:'expense',amount:Number(loan.payment),category:'Кредиты и ипотека',account:'',note:'Плановый платёж: '+loan.name,planned:true});
+    (byDate[due]??=[]).push({id:'planned-loan-'+loan.id+'-'+due,type:'expense',amount:Number(loan.payment),category:'Кредиты и ипотека',account:'',date:due,note:'Плановый платёж: '+loan.name,planned:true});
    }
    const next=shiftPaymentDate(due,'monthly',loan.anchorDay||Number(String(loan.due).slice(-2)));
    if(next<=due)break;
