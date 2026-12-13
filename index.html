@@ -475,7 +475,7 @@ function editOperation(id){
   if(!catText.trim())return alert('Категория не может быть пустой');
   const date=prompt('Дата (ГГГГ-ММ-ДД):',o.date||today);
   if(date===null)return;
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return alert('Введите дату в формате ГГГГ-ММ-ДД');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return alert('Введите дату в формате ГГГГ-ММ-ДД');
   const accountNames=db.accounts.map((a,i)=>(i+1)+'. '+a.name).join('\\n');
   const currentIndex=db.accounts.findIndex(a=>a.id===o.account);
   const choice=prompt('Счёт — введите номер:\\n'+accountNames,String(currentIndex>=0?currentIndex+1:1));
@@ -563,10 +563,10 @@ function editPayment(id){
   if(!Number.isFinite(amount)||amount<=0)return alert('Сумма должна быть больше нуля.');
   const date=prompt('Новая дата следующего поступления/платежа (ГГГГ-ММ-ДД):',p.date);
   if(date===null)return;
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||Number.isNaN(paymentDateOnly(date).getTime()))return alert('Проверьте дату. Используйте формат ГГГГ-ММ-ДД.');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(paymentDateOnly(date).getTime()))return alert('Проверьте дату. Используйте формат ГГГГ-ММ-ДД.');
   const end=prompt('Дата окончания (ГГГГ-ММ-ДД), оставьте пустым без окончания:',p.end||'');
   if(end===null)return;
-  if(end&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(end))return alert('Проверьте дату окончания.');
+  if(end&&!/^\d{4}-\d{2}-\d{2}$/.test(end))return alert('Проверьте дату окончания.');
   if(end&&end<date)return alert('Дата окончания не может быть раньше следующей даты операции.');
   p.amount=amount;p.date=date;p.end=end;
   save();
