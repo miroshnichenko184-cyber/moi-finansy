@@ -93,7 +93,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=accounts]').click()">Мои счета<b id="homeAccounts">0</b></button>
 <button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=operations]').click()">Операции<b id="homeOperations">0</b></button>
 <button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=debts]').click()">Активные долги<b id="homeDebts">0</b></button>
-<button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=goals]').click()">Финансовые цели<b id="homeGoals">0</b></button>
+<button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=goals]').click()">Финансовые цели<b id="homeGoals">0</b><small id="homeGoalProgress">Накоплено: 0 ₽ из 0 ₽ · 0%</small><div class="progress"><span id="homeGoalBar" style="width:0%"></span></div></button>
 <div class="dashboard-tile">🐷 Накоплено в «Кубышке»<b id="homeSavings">0 ₽</b></div>
 </div>
 <div class="debt-summary">
@@ -391,6 +391,11 @@ function render(){
   $('debtIOwe').textContent=money(iOwe);
   $('homeGoals').textContent=db.goals.length;
   $('homeSavings').textContent=money(savingsBalance());
+  const goalSaved=savingsBalance();
+  const goalTarget=db.goals.reduce((sum,g)=>sum+(Number(g.target)||0),0);
+  const goalPct=goalTarget>0?Math.min(100,goalSaved/goalTarget*100):0;
+  $('homeGoalProgress').textContent='Накоплено: '+money(goalSaved)+' из '+money(goalTarget)+' · '+goalPct.toFixed(1)+'%';
+  $('homeGoalBar').style.width=goalPct+'%';
   options('opAccount');options('transferFrom');options('transferTo');
   $('accountList').innerHTML=db.accounts.length?db.accounts.map(a=>'<div class="item"><div><b>🏦 '+safe(a.name)+'</b><small>Начальный остаток: '+money(a.initial)+'</small></div><div class="amount">'+money(accountBalance(a.id))+' <button class="danger" onclick="removeItem(\'accounts\',\''+a.id+'\')">Удалить</button></div></div>').join(''):empty('Счета пока не добавлены');
   const accountName=id=>db.accounts.find(a=>a.id===id)?.name||'Счёт';
