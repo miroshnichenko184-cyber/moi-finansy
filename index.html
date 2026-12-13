@@ -349,7 +349,8 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 
 <script>
 const $ = id => document.getElementById(id);
-const today = new Date().toISOString().slice(0,10);
+const localToday = new Date();
+const today = localToday.getFullYear()+'-'+String(localToday.getMonth()+1).padStart(2,'0')+'-'+String(localToday.getDate()).padStart(2,'0');
 const defaultCategories = [
 {type:'expense',name:'Продукты',icon:'🛒'},{type:'expense',name:'Дом и быт',icon:'🏠'},{type:'expense',name:'Транспорт',icon:'🚗'},{type:'expense',name:'Здоровье',icon:'💊'},{type:'expense',name:'Одежда',icon:'👗'},{type:'expense',name:'Развлечения',icon:'🎭'},{type:'expense',name:'Коммунальные услуги',icon:'💡'},{type:'expense',name:'Связь и интернет',icon:'📱'},{type:'expense',name:'Кредиты',icon:'🏦'},{type:'expense',name:'Подписки',icon:'🧾'},{type:'expense',name:'Другое',icon:'✨'},
 {type:'income',name:'Зарплата — аванс',icon:'💵'},{type:'income',name:'Зарплата — основная',icon:'💰'},{type:'income',name:'Дополнительный доход',icon:'🎁'},{type:'income',name:'Другое',icon:'✨'}
@@ -361,8 +362,14 @@ else defaultCategories.forEach(d=>{if(!db.categories.some(x=>x.type===d.type&&x.
 db.categories.forEach(x=>{if(x.active===undefined)x.active=true;if(!x.icon)x.icon='✨';if(!x.id)x.id=makeId()});
 
 function save(){
+  // Денежные записи сохраняются локально; перед записью проверяем структуру и суммы.
+  const arrays=['accounts','operations','budgets','debts','loans','payments','goals','shopping','categories'];
+  for(const key of arrays){if(!Array.isArray(db[key])){alert('Сохранение остановлено: повреждён раздел «'+key+'». Данные не перезаписаны.');return false;}}
+  const moneyFields=[['operations','amount'],['budgets','amount'],['debts','amount'],['debts','paid'],['loans','payment'],['payments','amount'],['goals','target'],['goals','saved'],['accounts','initial']];
+  for(const [key,field] of moneyFields){for(const item of db[key]){if(item[field]!==undefined&&(!Number.isFinite(Number(item[field]))||Number(item[field])<0)){alert('Сохранение остановлено: некорректная сумма в разделе «'+key+'». Проверьте запись.');return false;}}}
   localStorage.setItem('myFinanceData', JSON.stringify(db));
   render();
+  return true;
 }
 function money(n){return (Number(n)||0).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽'}
 function val(id){return $(id).value.trim()}
@@ -488,7 +495,12 @@ function saveCategory(id){
  if(parentId&&!parent)return alert('Некорректная главная категория');
  if(parent&&parent.id===id)return alert('Категория не может быть вложена сама в себя');
  if(db.categories.some(x=>x.id!==id&&x.active!==false&&x.type===c.type&&x.parentId===(parent?parent.id:null)&&x.name.toLowerCase()===name.toLowerCase()))return alert('Такая категория уже есть в этой главной категории');
- c.name=name;c.icon=icon;c.parentId=parent?parent.id:null;save();
+ const affected=[c,...db.categories.filter(x=>x.parentId===c.id)];
+ const oldLabels=affected.map(x=>({id:x.id,label:categoryLabel(x)}));
+ c.name=name;c.icon=icon;c.parentId=parent?parent.id:null;
+ const newLabels=affected.map(x=>({id:x.id,label:categoryLabel(x)}));
+ oldLabels.forEach((old,i)=>{const next=newLabels[i].label;if(old.label===next)return;['operations','budgets','payments'].forEach(key=>db[key].forEach(item=>{if(item.category===old.label)item.category=next;}));});
+ save();
 }
 function archiveCategory(id){
  const c=db.categories.find(x=>x.id===id);if(!c)return;
@@ -658,9 +670,9 @@ function confirmPayment(id){
     if(amount>remaining)return alert('Сумма больше остатка долга: '+money(remaining)+'.');
   }
   if(!confirm('Подтвердить '+(isDebtReturn?'возврат долга':isIncome?'поступление':'платёж')+' «'+p.name+'» на сумму '+money(amount)+'?'))return;
-  db.operations.push({id:makeId(),type:isDebtReturn?'debt_return':isIncome?'income':'expense',amount,category:isDebtReturn?'Возврат долга':p.category||(isIncome?'Дополнительный доход':'Регулярный платёж'),account:p.account,date:today,note:(isDebtReturn?'Возврат долга: ':isIncome?'Регулярное поступление: ':'Регулярный платёж: ')+p.name,debtId:isDebtReturn?debt.id:undefined});
+  db.operations.push({id:makeId(),type:isDebtReturn?'debt_return':isIncome?'income':'expense',amount,category:isDebtReturn?'Возврат долга':p.category||(isIncome?'Дополнительный доход':'Регулярный платёж'),account:p.account,date:today,note:(isDebtReturn?'Возврат долга: ':isIncome?'Регулярное поступление: ':'Регулярный платёж: ')+p.name,debtId:isDebtReturn?debt.id:undefined,scheduledPaymentId:p.id,scheduledFor:p.date});
   if(isDebtReturn)debt.paid=Math.min(Number(debt.amount||0),Number(debt.paid||0)+amount);
-  const next=shiftPaymentDate(p.date,p.period||'monthly');
+  const next=shiftPaymentDate(today,p.period||'monthly');
   if((isDebtReturn&&debt.paid>=Number(debt.amount||0))||(p.end&&next>p.end))db.payments=db.payments.filter(x=>x.id!==id);else p.date=next;
   save();
 }
@@ -685,6 +697,11 @@ function addShopping(){
 function removeItem(type,id){
   const item=db[type].find(x=>x.id===id);
   if(!item)return;
+  if(type==='accounts'){
+    const used=db.operations.some(o=>o.account===id||o.from===id||o.to===id)||db.payments.some(p=>p.account===id)||db.debts.some(d=>d.sourceAccount===id||d.repaymentAccount===id);
+    if(used){alert('Этот счёт уже связан с операциями, долгами или регулярными платежами. Чтобы не потерять историю и не исказить баланс, удаление запрещено. Сначала перенесите связанные записи на другой счёт.');return;}
+    if(db.accounts.length<=1){alert('Нельзя удалить последний счёт.');return;}
+  }
   if(!confirm('Удалить эту запись?'))return;
   if(type==='operations'&&item.debtId){
     const linked=db.debts.find(d=>d.id===item.debtId);
@@ -717,7 +734,8 @@ function editDebt(id){
 function payDebt(id){
   const d=db.debts.find(x=>x.id===id);if(!d)return;
   const remaining=Math.max(0,Number(d.amount||0)-Number(d.paid||0));
-  const amount=Number(String(prompt('Сколько погашено? Остаток: '+money(remaining))||'0').replace(',','.'));
+  const raw=prompt('Сколько погашено? Остаток: '+money(remaining));if(raw===null)return;
+  const amount=Number(String(raw).replace(',','.'));
   if(!Number.isFinite(amount)||amount<=0)return;
   if(amount>remaining)return alert('Сумма больше остатка долга.');
   const accountId=d.repaymentAccount||db.defaultAccountId||db.accounts[0]?.id;
@@ -732,9 +750,11 @@ function payDebt(id){
 function addToGoal(id){
   const g=db.goals.find(x=>x.id===id);
   if(!g)return;
-  const amount=Number(prompt('Сколько добавить к накоплениям?')||0);
-  if(amount<=0)return;
-  g.saved+=amount;
+  const raw=prompt('Сколько добавить к накоплениям?');
+  if(raw===null)return;
+  const amount=Number(String(raw).replace(',','.'));
+  if(!Number.isFinite(amount)||amount<=0)return alert('Введите корректную сумму больше нуля.');
+  g.saved=Number(g.saved||0)+amount;
   save();
 }
 function toggleShopping(id){
