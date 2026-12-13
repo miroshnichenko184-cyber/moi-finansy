@@ -133,6 +133,10 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <div><small>💚 Мне должны</small><b id="homeTheyOwe" class="debt-in">0 ₽</b></div>
 <div><small>❤️ Я должна</small><b id="homeIOwe" class="debt-out">0 ₽</b></div>
 </div>
+<section class="calendar-card" style="margin:14px 0">
+<h3 style="margin-top:0">👛 Сколько можно тратить до зарплаты</h3>
+<div id="walletForecast">Для расчёта добавьте счёт «Кошелёк» и внесите ожидаемую зарплату с будущей датой.</div>
+</section>
 <h3>Быстро добавить операцию</h3>
 <div class="home-quick-grid">
 <div class="home-quick expense-quick">
@@ -303,6 +307,8 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <div id="monthlyReport" class="empty">Пока нет данных</div>
 <h3>Расходы по категориям за выбранный период</h3>
 <div id="categoryReport" class="empty">Пока нет данных</div>
+<h3>Прогноз счёта «Кошелёк» до зарплаты</h3>
+<div id="walletForecastReport" class="calendar-card">Добавьте ожидаемую зарплату с будущей датой, чтобы увидеть прогноз.</div>
 </section>
 
 <section class="panel" id="categories">
@@ -368,13 +374,52 @@ function accountBalance(id){
   if(!a)return 0;
   let total=Number(a.initial)||0;
   db.operations.forEach(o=>{
-    if(o.account===id) total+=o.type==='income'?o.amount:-o.amount;
-    if(o.type==='transfer'&&o.from===id) total-=o.amount;
-    if(o.type==='transfer'&&o.to===id) total+=o.amount;
+    // Будущие операции остаются планами и не меняют фактический остаток.
+    if(o.date&&o.date>today)return;
+    if(o.account===id) total+=o.type==='income'?Number(o.amount||0):-Number(o.amount||0);
+    if(o.type==='transfer'&&o.from===id) total-=Number(o.amount||0);
+    if(o.type==='transfer'&&o.to===id) total+=Number(o.amount||0);
   });
   return total;
 }
 
+function walletForecastHtml(){
+ const wallet=db.accounts.find(a=>['кошелёк','кошелек'].includes(String(a.name||'').trim().toLocaleLowerCase('ru-RU')));
+ if(!wallet)return '<p>Не найден счёт «Кошелёк». Добавьте его во вкладке «Счета».</p>';
+ const salary=db.operations.filter(o=>o.type==='income'&&o.account===wallet.id&&o.date>today&&/зарплат/i.test(String(o.category||'')+' '+String(o.note||''))).sort((a,b)=>a.date.localeCompare(b.date))[0];
+ if(!salary)return '<p>Чтобы рассчитать дневной лимит, добавьте ожидаемую зарплату как доход на счёт «Кошелёк» с будущей датой. До фактического поступления она не изменит реальный остаток.</p>';
+ const days=Math.max(1,Math.round((new Date(salary.date+'T12:00:00')-new Date(today+'T12:00:00'))/86400000));
+ let plannedIncome=0,plannedExpenses=0,regularExpenses=0;
+ db.operations.forEach(o=>{
+  if(o.date<=today||o.date>=salary.date||o.account!==wallet.id)return;
+  if(o.type==='income')plannedIncome+=Number(o.amount||0);
+  if(o.type==='expense')plannedExpenses+=Number(o.amount||0);
+ });
+ db.payments.forEach(p=>{
+  if(p.account!==wallet.id||!p.date||!p.period)return;
+  let due=p.date,guard=0;
+  while(due<today&&guard++<10000){const next=shiftPaymentDate(due,p.period);if(next<=due)break;due=next;}
+  guard=0;
+  while(due<salary.date&&guard++<10000){
+   const effective=paymentDateOnly(due);
+   if(p.weekend==='before'&&(effective.getDay()===6||effective.getDay()===0))effective.setDate(effective.getDate()-(effective.getDay()===6?1:2));
+   const effectiveDate=effective.getFullYear()+'-'+String(effective.getMonth()+1).padStart(2,'0')+'-'+String(effective.getDate()).padStart(2,'0');
+   if(effectiveDate>=today&&(!p.end||due<=p.end))regularExpenses+=Number(p.amount||0);
+   const next=shiftPaymentDate(due,p.period);if(next<=due)break;due=next;
+  }
+ });
+ const current=accountBalance(wallet.id);
+ const forecast=current+plannedIncome-plannedExpenses-regularExpenses;
+ const daily=Math.max(0,forecast)/days;
+ const details='<div style="display:grid;gap:8px"><div style="display:flex;justify-content:space-between;gap:10px"><span>Сейчас в кошельке</span><b>'+money(current)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Ожидаемые доходы до зарплаты</span><b class="income">+'+money(plannedIncome)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Плановые расходы</span><b class="expense">−'+money(plannedExpenses)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Регулярные платежи</span><b class="expense">−'+money(regularExpenses)+'</b></div><hr><div style="display:flex;justify-content:space-between;gap:10px"><span>Прогнозный остаток перед зарплатой</span><b>'+money(forecast)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Зарплата ожидается</span><b>'+new Date(salary.date+'T12:00:00').toLocaleDateString('ru-RU')+' · '+money(salary.amount)+'</b></div><div style="display:flex;justify-content:space-between;gap:10px"><span>Дней до зарплаты</span><b>'+days+'</b></div><div style="padding:12px;border-radius:12px;background:#eee8fa;display:flex;justify-content:space-between;gap:10px"><strong>Можно тратить в день</strong><strong>'+money(daily)+'</strong></div><small>Лимит автоматически пересчитывается по фактическому остатку. Неиспользованные деньги остаются в кошельке и увеличивают доступный остаток следующих дней. Переводы между «Кошельком» и «Кубышкой» не считаются доходом или расходом: перевод в кошелёк увеличит его фактический остаток.</small></div>';
+ return details;
+}
+function renderWalletForecast(){
+ const html=walletForecastHtml();
+ const home=$('walletForecast'),report=$('walletForecastReport');
+ if(home)home.innerHTML=html;
+ if(report)report.innerHTML=html;
+}
 function categoryMeta(name,type){return db.categories.find(c=>c.name===name&&(!type||c.type===type))||null}
 function renderCategoryOptions(){
  const type=val('opType')||'expense';
@@ -652,12 +697,13 @@ function renderHomeCalendar(){
 function render(){
   renderCategoryEditor();
   renderHomeCalendar();
+  renderWalletForecast();
   const total=db.accounts.reduce((s,a)=>s+accountBalance(a.id),0);
   $('totalBalance').textContent=money(total);
   const visibleAccounts=db.accounts.filter(a=>!a.hidden);
   $('homeAccountBalances').innerHTML=visibleAccounts.length?visibleAccounts.map(a=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 10px;background:rgba(255,255,255,.55);border-radius:10px"><span>'+safe(a.icon||'💳')+' '+safe(a.name)+'</span><b>'+money(accountBalance(a.id))+'</b></div>').join(''):'<small style="text-align:center">Нет счетов для отображения</small>';
   const now=new Date(),month=now.getMonth(),year=now.getFullYear();
-  const current=db.operations.filter(o=>{const d=new Date(o.date+'T12:00:00');return d.getMonth()===month&&d.getFullYear()===year});
+  const current=db.operations.filter(o=>{if(o.date>today)return false;const d=new Date(o.date+'T12:00:00');return d.getMonth()===month&&d.getFullYear()===year});
   $('monthIncome').textContent=money(current.filter(o=>o.type==='income').reduce((s,o)=>s+o.amount,0));
   $('monthExpense').textContent=money(current.filter(o=>o.type==='expense').reduce((s,o)=>s+o.amount,0));
   $('homeAccounts').textContent=db.accounts.length;
@@ -705,14 +751,14 @@ function render(){
     const key=s.name.toLowerCase(),emoji=Object.keys(icons).find(k=>key.includes(k));
     return '<div class="item"><label class="checkline '+(s.done?'shop-done':'')+'"><input type="checkbox" '+(s.done?'checked':'')+' onchange="toggleShopping(\''+s.id+'\')"><span style="font-size:23px">'+(emoji?icons[emoji]:'🛍️')+'</span><span>'+safe(s.name)+'<small>Количество: '+safe(s.qty)+(s.price?' · '+money(s.price):'')+'</small></span></label><button class="danger" onclick="removeItem(\'shopping\',\''+s.id+'\')">Удалить</button></div>';
   }).join(''):empty('Список покупок пуст');
-  const incomeAll=db.operations.filter(o=>o.type==='income').reduce((s,o)=>s+Number(o.amount||0),0);
-  const expenseAll=db.operations.filter(o=>o.type==='expense').reduce((s,o)=>s+Number(o.amount||0),0);
+  const incomeAll=db.operations.filter(o=>o.type==='income'&&o.date<=today).reduce((s,o)=>s+Number(o.amount||0),0);
+  const expenseAll=db.operations.filter(o=>o.type==='expense'&&o.date<=today).reduce((s,o)=>s+Number(o.amount||0),0);
   $('allIncome').textContent=money(incomeAll);
   $('allExpense').textContent=money(expenseAll);
   const period=$('reportPeriod').value;
   const reportNow=new Date();
   const inPeriod=o=>{
-    if(o.type==='transfer')return false;
+    if(o.type==='transfer'||o.date>today)return false;
     const d=new Date(o.date+'T12:00:00');
     if(period==='month')return d.getMonth()===reportNow.getMonth()&&d.getFullYear()===reportNow.getFullYear();
     if(period==='year')return d.getFullYear()===reportNow.getFullYear();
@@ -727,7 +773,7 @@ function render(){
   for(let offset=5;offset>=0;offset--){
     const d=new Date(reportNow.getFullYear(),reportNow.getMonth()-offset,1);
     const list=db.operations.filter(o=>{
-      if(o.type==='transfer')return false;
+      if(o.type==='transfer'||o.date>today)return false;
       const od=new Date(o.date+'T12:00:00');
       return od.getMonth()===d.getMonth()&&od.getFullYear()===d.getFullYear();
     });
