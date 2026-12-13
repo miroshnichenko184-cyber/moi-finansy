@@ -406,7 +406,9 @@ function walletForecastHtml(){
  if(!salary)return '<p>Чтобы рассчитать дневной лимит, добавьте ожидаемую зарплату как доход на счёт «Кошелёк» с будущей датой. До фактического поступления она не изменит реальный остаток.</p>';
  const days=Math.max(1,Math.round((new Date(salary.date+'T12:00:00')-new Date(today+'T12:00:00'))/86400000));
  let plannedIncome=0,plannedExpenses=0,regularExpenses=0,transferIn=0,transferOut=0;
- const sameOperation=(date,type,account,amount)=>db.operations.some(o=>o.date===date&&o.type===type&&o.account===account&&Math.abs(Number(o.amount||0)-Number(amount||0))<0.005);
+ const sameOperation=(due,p)=>db.operations.some(o=>o.scheduledPaymentId===p.id&&o.scheduledFor===due);
+ const expectedDebtReturns={};
+ db.operations.filter(o=>o.type==='debt_return'&&o.debtId&&o.date>today&&o.date<salary.date).forEach(o=>{expectedDebtReturns[o.debtId]=(expectedDebtReturns[o.debtId]||0)+Number(o.amount||0);});
  db.operations.forEach(o=>{
   if(!o.date||o.date<=today||o.date>=salary.date)return;
   if(o.type==='transfer'){
@@ -421,7 +423,7 @@ function walletForecastHtml(){
  db.payments.forEach(p=>{
   if(p.account!==wallet.id||!p.date||!p.period)return;
   let due=p.date,guard=0;
-  while(due<today&&guard++<10000){const next=shiftPaymentDate(due,p.period);if(next<=due)break;due=next;}
+  while(due<today&&guard++<10000){const next=shiftPaymentDate(due,p.period,p.anchorDay||Number(String(p.date).slice(-2)));if(next<=due)break;due=next;}
   guard=0;
   while(due<salary.date&&guard++<10000){
    const effective=paymentDateOnly(due);
@@ -429,24 +431,29 @@ function walletForecastHtml(){
    const effectiveDate=effective.getFullYear()+'-'+String(effective.getMonth()+1).padStart(2,'0')+'-'+String(effective.getDate()).padStart(2,'0');
    if(effectiveDate>=today&&(!p.end||due<=p.end)){
     const type=p.type==='income'?'income':p.type==='debt_return'?'debt_return':'expense';
-    if(!sameOperation(effectiveDate,type,p.account,p.amount)){
-     if(type==='income'||type==='debt_return')plannedIncome+=Number(p.amount||0);
-     else regularExpenses+=Number(p.amount||0);
+    if(!sameOperation(due,p)){
+     if(type==='income')plannedIncome+=Number(p.amount||0);
+     else if(type==='debt_return'){
+      const debt=db.debts.find(d=>d.id===p.debtId&&d.direction==='theyOwe');
+      const remaining=debt?Math.max(0,Number(debt.amount||0)-Number(debt.paid||0)-(expectedDebtReturns[debt.id]||0)):0;
+      const expected=Math.min(Number(p.amount||0),remaining);
+      if(expected>0){plannedIncome+=expected;expectedDebtReturns[debt.id]=(expectedDebtReturns[debt.id]||0)+expected;}
+     }else regularExpenses+=Number(p.amount||0);
     }
    }
-   const next=shiftPaymentDate(due,p.period);if(next<=due)break;due=next;
+   const next=shiftPaymentDate(due,p.period,p.anchorDay||Number(String(p.date).slice(-2)));if(next<=due)break;due=next;
   }
  });
  db.loans.forEach(loan=>{
   if(!loan.due||Number(loan.payment||0)<=0)return;
   let due=loan.due,guard=0;
-  while(due<today&&guard++<10000){const next=shiftPaymentDate(due,'monthly');if(next<=due)break;due=next;}
+  while(due<today&&guard++<10000){const next=shiftPaymentDate(due,'monthly',loan.anchorDay||Number(String(loan.due).slice(-2)));if(next<=due)break;due=next;}
   guard=0;
   while(due<salary.date&&guard++<10000){
    const alreadyPlanned=db.operations.some(o=>o.date===due&&o.type==='expense'&&Math.abs(Number(o.amount||0)-Number(loan.payment))<0.005&&(String(o.note||'').includes(String(loan.name||''))||String(o.category||'')==='Кредиты и ипотека'));
    const inRecurring=db.payments.some(p=>p.type==='expense'&&p.account===wallet.id&&p.date===due&&Math.abs(Number(p.amount||0)-Number(loan.payment))<0.005);
    if(due>=today&&!alreadyPlanned&&!inRecurring)regularExpenses+=Number(loan.payment);
-   const next=shiftPaymentDate(due,'monthly');if(next<=due)break;due=next;
+   const next=shiftPaymentDate(due,'monthly',loan.anchorDay||Number(String(loan.due).slice(-2)));if(next<=due)break;due=next;
   }
  });
  const current=accountBalance(wallet.id);
@@ -612,7 +619,7 @@ function addPayment(){
   if(!val('paymentAccount'))return alert('Сначала добавьте счёт');
   if(type==='debt_return'&&(!linkedDebt||linkedDebt.direction!=='theyOwe'))return alert('Выберите долг, который должны вернуть вам.');
   if(val('paymentEnd')&&val('paymentEnd')<val('paymentDate'))return alert('Дата окончания не может быть раньше даты начала');
-  db.payments.push({id:makeId(),type,name:val('paymentName'),amount:num('paymentAmount'),period:val('paymentPeriod'),date:val('paymentDate'),end:val('paymentEnd'),weekend:val('paymentWeekend'),category:type==='debt_return'?'Возврат долга':val('paymentCategory'),account:val('paymentAccount'),debtId:linkedDebt?linkedDebt.id:null});
+  db.payments.push({id:makeId(),type,name:val('paymentName'),amount:num('paymentAmount'),period:val('paymentPeriod'),date:val('paymentDate'),anchorDay:Number(val('paymentDate').slice(-2)),end:val('paymentEnd'),weekend:val('paymentWeekend'),category:type==='debt_return'?'Возврат долга':val('paymentCategory'),account:val('paymentAccount'),debtId:linkedDebt?linkedDebt.id:null});
   ['paymentName','paymentAmount','paymentDate','paymentEnd'].forEach(id=>$(id).value='');
   save();
 }
@@ -622,13 +629,13 @@ function paymentDisplayDate(p){
   if(p.weekend==='before'&&(d.getDay()===6||d.getDay()===0))d.setDate(d.getDate()-(d.getDay()===6?1:2));
   return d.toLocaleDateString('ru-RU');
 }
-function shiftPaymentDate(value,period){
+function shiftPaymentDate(value,period,anchorDay){
   const d=paymentDateOnly(value);
   if(period==='daily')d.setDate(d.getDate()+1);
   else if(period==='weekly')d.setDate(d.getDate()+7);
   else if(period==='fortnight')d.setDate(d.getDate()+14);
-  else if(period==='yearly'){const m=d.getMonth(),day=d.getDate();d.setDate(1);d.setFullYear(d.getFullYear()+1);d.setMonth(m);d.setDate(Math.min(day,new Date(d.getFullYear(),m+1,0).getDate()));}
-  else {const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+1);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));}
+  else if(period==='yearly'){const month=d.getMonth(),day=Math.min(Number(anchorDay)||d.getDate(),new Date(d.getFullYear()+1,month+1,0).getDate());d.setFullYear(d.getFullYear()+1);d.setDate(1);d.setMonth(month);d.setDate(day);}
+  else {const day=Math.min(Number(anchorDay)||d.getDate(),new Date(d.getFullYear(),d.getMonth()+2,0).getDate());d.setDate(1);d.setMonth(d.getMonth()+1);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));}
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
 function editPayment(id){
@@ -650,7 +657,7 @@ function editPayment(id){
   if(accountChoice===null)return;
   const account=db.accounts[Number(accountChoice)-1];
   if(!account)return alert('Выберите существующий счёт.');
-  p.amount=amount;p.date=date;p.end=end;p.account=account.id;
+  p.amount=amount;p.date=date;p.anchorDay=Number(date.slice(-2));p.end=end;p.account=account.id;
   save();
 }
 function confirmPayment(id){
@@ -810,7 +817,7 @@ function renderHomeCalendar(){
    if(date>=monthStart&&date<=monthEnd&&(!p.end||due<=p.end)){
     (byDate[date]??=[]).push({id:'planned-'+p.id+'-'+due,type:p.type==='income'?'income':p.type==='debt_return'?'debt_return':'expense',amount:Number(p.amount||0),category:p.category||'Регулярный платёж',account:p.account,note:'Плановая операция: '+p.name,planned:true});
    }
-   const next=shiftPaymentDate(due,p.period);
+   const next=shiftPaymentDate(due,p.period,p.anchorDay||Number(String(p.date).slice(-2)));
    if(next<=due)break;
    due=next;
   }
@@ -823,7 +830,7 @@ function renderHomeCalendar(){
    if(due>=monthStart){
     (byDate[due]??=[]).push({id:'planned-loan-'+loan.id+'-'+due,type:'expense',amount:Number(loan.payment),category:'Кредиты и ипотека',account:'',note:'Плановый платёж: '+loan.name,planned:true});
    }
-   const next=shiftPaymentDate(due,'monthly');
+   const next=shiftPaymentDate(due,'monthly',loan.anchorDay||Number(String(loan.due).slice(-2)));
    if(next<=due)break;
    due=next;
   }
