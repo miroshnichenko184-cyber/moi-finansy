@@ -823,6 +823,13 @@ function render(){
     const line=document.createElement('small');
     line.innerHTML=entries.length?'<b>История платежей:</b> '+entries.join('; '):'Платежей пока нет';
     row.firstElementChild.appendChild(line);
+    const schedules=db.payments.filter(p=>p.type==='debt_return'&&p.debtId===d.id);
+    const scheduleLine=document.createElement('small');
+    const periodNames={daily:'ежедневно',weekly:'еженедельно',fortnight:'раз в 2 недели',monthly:'ежемесячно',yearly:'ежегодно'};
+    scheduleLine.innerHTML=schedules.length
+      ? '<b>График возврата:</b> '+schedules.map(p=>money(p.amount)+' · '+(periodNames[p.period]||'ежемесячно')+' · следующая дата '+safe(paymentDisplayDate(p))+' · '+safe(db.accounts.find(a=>a.id===p.account)?.name||'счёт не выбран')).join('; ')
+      : 'Регулярный возврат не настроен';
+    row.firstElementChild.appendChild(scheduleLine);
   });
   $('loanList').innerHTML=db.loans.length?db.loans.map(l=>'<div class="item"><div><b>'+safe(l.name)+'</b><small>'+safe(l.bank)+' · Платёж: '+money(l.payment)+' · Следующая дата: '+safe(l.due||'не указана')+'</small></div><div><button class="danger" onclick="removeItem(\'loans\',\''+l.id+'\')">Удалить</button></div></div>').join(''):empty('Кредитов пока нет');
   $('paymentList').innerHTML=db.payments.length?db.payments.map(p=>{
