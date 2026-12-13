@@ -162,7 +162,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <div class="calendar-legend"><span class="income-dot"></span> Доход <span class="expense-dot"></span> Расход</div>
 <div class="calendar-day-details">
 <b id="calendarSelectedTitle">Операции за день</b>
-<div class="calendar-day-totals"><span class="income">Доходы: <b id="calendarDayIncome">0 ₽</b></span><span class="expense">Расходы: <b id="calendarDayExpense">0 ₽</b></span></div>
+<div class="calendar-day-totals"><span class="income">Доходы: <b id="calendarDayIncome">0 ₽</b></span><span class="income">Возврат долгов: <b id="calendarDayDebtReturn">0 ₽</b></span><span class="expense">Расходы: <b id="calendarDayExpense">0 ₽</b></span></div>
 <div id="calendarDayList" class="empty">На эту дату операций нет</div>
 </div>
 </div>
@@ -226,7 +226,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <div class="field"><label>Сумма, ₽</label><input id="debtAmount" type="number" min="0" step="0.01"></div>
 <div class="field"><label>Дата</label><input id="debtDate" type="date"></div>
 </div>
-<div class="field"><label>Вернуть до</label><input id="debtDue" type="date"></div>
+<div class="grid"><div class="field"><label>Из какого счёта выдан долг</label><select id="debtSourceAccount"></select></div><div class="field"><label>На какой счёт возвращать</label><select id="debtReturnAccount"></select></div></div><div class="field"><label>Вернуть до</label><input id="debtDue" type="date"></div>
 <div class="field"><label>Комментарий</label><input id="debtNote"></div>
 <button class="primary" id="addDebt">Добавить долг</button>
 <h3>Мои долги</h3>
@@ -251,14 +251,14 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <section class="panel" id="payments">
 <h2>Регулярные платежи и поступления</h2>
 <div class="grid">
-<div class="field"><label>Тип операции</label><select id="paymentType"><option value="expense">Регулярный расход</option><option value="income">Регулярный доход</option></select></div>
+<div class="field"><label>Тип операции</label><select id="paymentType"><option value="expense">Регулярный расход</option><option value="income">Регулярный доход</option><option value="debt_return">Регулярный возврат долга</option></select></div>
 <div class="field"><label>Название</label><input id="paymentName" placeholder="Например, проценты банка или возврат долга"></div>
 </div>
 <div class="grid">
 <div class="field"><label>Сумма, ₽</label><input id="paymentAmount" type="number" min="0" step="0.01"></div>
 <div class="field"><label>Периодичность</label><select id="paymentPeriod"><option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option><option value="fortnight">Каждые 2 недели</option><option value="monthly" selected>Ежемесячно</option><option value="yearly">Ежегодно</option></select></div>
 </div>
-<div class="field"><label>Дата начала / первого поступления</label><input id="paymentDate" type="date"></div>
+<div class="field" id="paymentDebtField" style="display:none"><label>Какой долг погашается</label><select id="paymentDebt"></select></div><div class="field"><label>Дата начала / первого поступления</label><input id="paymentDate" type="date"></div>
 <div class="grid">
 <div class="field"><label>Дата окончания (необязательно)</label><input id="paymentEnd" type="date"></div>
 <div class="field"><label>Если дата выпала на выходной</label><select id="paymentWeekend"><option value="same">В тот же день</option><option value="before">Накануне, в пятницу</option></select></div>
@@ -377,7 +377,7 @@ function accountBalance(id){
   db.operations.forEach(o=>{
     // Будущие операции остаются планами и не меняют фактический остаток.
     if(o.date&&o.date>today)return;
-    if(o.account===id) total+=o.type==='income'?Number(o.amount||0):-Number(o.amount||0);
+    if(o.account===id) total+=(o.type==='income'||o.type==='debt_return')?Number(o.amount||0):-Number(o.amount||0);
     if(o.type==='transfer'&&o.from===id) total-=Number(o.amount||0);
     if(o.type==='transfer'&&o.to===id) total+=Number(o.amount||0);
   });
@@ -393,7 +393,7 @@ function walletForecastHtml(){
  let plannedIncome=0,plannedExpenses=0,regularExpenses=0;
  db.operations.forEach(o=>{
   if(o.date<=today||o.date>=salary.date||o.account!==wallet.id)return;
-  if(o.type==='income')plannedIncome+=Number(o.amount||0);
+  if(o.type==='income'||o.type==='debt_return')plannedIncome+=Number(o.amount||0);
   if(o.type==='expense')plannedExpenses+=Number(o.amount||0);
  });
  db.payments.forEach(p=>{
@@ -405,7 +405,7 @@ function walletForecastHtml(){
    const effective=paymentDateOnly(due);
    if(p.weekend==='before'&&(effective.getDay()===6||effective.getDay()===0))effective.setDate(effective.getDate()-(effective.getDay()===6?1:2));
    const effectiveDate=effective.getFullYear()+'-'+String(effective.getMonth()+1).padStart(2,'0')+'-'+String(effective.getDate()).padStart(2,'0');
-   if(effectiveDate>=today&&(!p.end||due<=p.end)){if(p.type==='income')plannedIncome+=Number(p.amount||0);else regularExpenses+=Number(p.amount||0);}
+   if(effectiveDate>=today&&(!p.end||due<=p.end)){if(p.type==='income'||p.type==='debt_return')plannedIncome+=Number(p.amount||0);else regularExpenses+=Number(p.amount||0);}
    const next=shiftPaymentDate(due,p.period);if(next<=due)break;due=next;
   }
  });
@@ -520,7 +520,7 @@ function addBudget(){
 }
 function addDebt(){
   if(!val('debtPerson')||num('debtAmount')<=0)return alert('Укажите человека и сумму');
-  db.debts.push({id:makeId(),direction:val('debtDirection'),person:val('debtPerson'),amount:num('debtAmount'),date:val('debtDate')||today,due:val('debtDue'),note:val('debtNote'),paid:0});
+  db.debts.push({id:makeId(),direction:val('debtDirection'),person:val('debtPerson'),amount:num('debtAmount'),date:val('debtDate')||today,due:val('debtDue'),note:val('debtNote'),paid:0,sourceAccount:val('debtSourceAccount'),repaymentAccount:val('debtReturnAccount')});
   ['debtPerson','debtAmount','debtDue','debtNote'].forEach(id=>$(id).value='');
   save();
 }
@@ -532,11 +532,14 @@ function addLoan(){
   save();
 }
 function addPayment(){
+  const type=val('paymentType')||'expense';
+  const linkedDebt=type==='debt_return'?db.debts.find(d=>d.id===val('paymentDebt')):null;
   if(!val('paymentName')||num('paymentAmount')<=0)return alert('Укажите название и сумму');
   if(!val('paymentDate'))return alert('Укажите дату первого платежа');
   if(!val('paymentAccount'))return alert('Сначала добавьте счёт');
+  if(type==='debt_return'&&(!linkedDebt||linkedDebt.direction!=='theyOwe'))return alert('Выберите долг, который должны вернуть вам.');
   if(val('paymentEnd')&&val('paymentEnd')<val('paymentDate'))return alert('Дата окончания не может быть раньше даты начала');
-  db.payments.push({id:makeId(),type:val('paymentType')||'expense',name:val('paymentName'),amount:num('paymentAmount'),period:val('paymentPeriod'),date:val('paymentDate'),end:val('paymentEnd'),weekend:val('paymentWeekend'),category:val('paymentCategory'),account:val('paymentAccount')});
+  db.payments.push({id:makeId(),type,name:val('paymentName'),amount:num('paymentAmount'),period:val('paymentPeriod'),date:val('paymentDate'),end:val('paymentEnd'),weekend:val('paymentWeekend'),category:type==='debt_return'?'Возврат долга':val('paymentCategory'),account:val('paymentAccount'),debtId:linkedDebt?linkedDebt.id:null});
   ['paymentName','paymentAmount','paymentDate','paymentEnd'].forEach(id=>$(id).value='');
   save();
 }
@@ -574,12 +577,19 @@ function editPayment(id){
 function confirmPayment(id){
   const p=db.payments.find(x=>x.id===id);if(!p)return;
   if(!db.accounts.some(a=>a.id===p.account))return alert('Для этой операции не выбран счёт. Удалите запись и добавьте её заново, указав счёт.');
-  const isIncome=p.type==='income';
-  const label=isIncome?'поступление':'платёж';
-  if(!confirm('Подтвердить '+label+' «'+p.name+'» на сумму '+money(p.amount)+'? Операция будет записана в '+(isIncome?'доходы':'расходы')+'.'))return;
-  db.operations.push({id:makeId(),type:isIncome?'income':'expense',amount:Number(p.amount),category:p.category||(isIncome?'Дополнительный доход':'Регулярный платёж'),account:p.account,date:today,note:(isIncome?'Регулярное поступление: ':'Регулярный платёж: ')+p.name});
+  const isDebtReturn=p.type==='debt_return',isIncome=p.type==='income';
+  let debt=null,amount=Number(p.amount);
+  if(isDebtReturn){
+    debt=db.debts.find(d=>d.id===p.debtId&&d.direction==='theyOwe');
+    if(!debt)return alert('Связанный долг не найден. Проверьте карточку долга.');
+    amount=Math.min(amount,Math.max(0,Number(debt.amount||0)-Number(debt.paid||0)));
+    if(amount<=0)return alert('Этот долг уже полностью погашен.');
+  }
+  if(!confirm('Подтвердить '+(isDebtReturn?'возврат долга':isIncome?'поступление':'платёж')+' «'+p.name+'» на сумму '+money(amount)+'?'))return;
+  db.operations.push({id:makeId(),type:isDebtReturn?'debt_return':isIncome?'income':'expense',amount,category:isDebtReturn?'Возврат долга':p.category||(isIncome?'Дополнительный доход':'Регулярный платёж'),account:p.account,date:today,note:(isDebtReturn?'Возврат долга: ':isIncome?'Регулярное поступление: ':'Регулярный платёж: ')+p.name,debtId:isDebtReturn?debt.id:undefined});
+  if(isDebtReturn)debt.paid=Math.min(Number(debt.amount||0),Number(debt.paid||0)+amount);
   const next=shiftPaymentDate(p.date,p.period||'monthly');
-  if(p.end&&next>p.end)db.payments=db.payments.filter(x=>x.id!==id);else p.date=next;
+  if((isDebtReturn&&debt.paid>=Number(debt.amount||0))||(p.end&&next>p.end))db.payments=db.payments.filter(x=>x.id!==id);else p.date=next;
   save();
 }
 function goalUsesPiggyBank(g){return String(g.name||'').trim().toLocaleLowerCase('ru-RU')==='отдать долг'}
@@ -606,11 +616,17 @@ function removeItem(type,id){
   save();
 }
 function payDebt(id){
-  const d=db.debts.find(x=>x.id===id);
-  if(!d)return;
-  const amount=Number(prompt('Сколько погашено? Остаток: '+money(d.amount-d.paid))||0);
-  if(amount<=0)return;
-  d.paid=Math.min(d.amount,d.paid+amount);
+  const d=db.debts.find(x=>x.id===id);if(!d)return;
+  const remaining=Math.max(0,Number(d.amount||0)-Number(d.paid||0));
+  const amount=Number(String(prompt('Сколько погашено? Остаток: '+money(remaining))||'0').replace(',','.'));
+  if(!Number.isFinite(amount)||amount<=0)return;
+  if(amount>remaining)return alert('Сумма больше остатка долга.');
+  const accountId=d.repaymentAccount||db.defaultAccountId||db.accounts[0]?.id;
+  if(!accountId||!db.accounts.some(a=>a.id===accountId))return alert('Сначала выберите счёт для операции во вкладке «Долги».');
+  const incoming=d.direction==='theyOwe';
+  if(!confirm((incoming?'Зафиксировать возврат долга':'Зафиксировать погашение долга')+' '+money(amount)+'?'))return;
+  db.operations.push({id:makeId(),type:incoming?'debt_return':'expense',amount,category:incoming?'Возврат долга':'Погашение долга',account:accountId,date:today,note:(incoming?'Возврат от ':'Погашение долга: ')+d.person,debtId:d.id});
+  d.paid=Math.min(Number(d.amount||0),Number(d.paid||0)+amount);
   save();
 }
 function addToGoal(id){
@@ -656,7 +672,7 @@ function renderHomeCalendar(){
  const days=new Date(year,month+1,0).getDate();
  const cells=Math.ceil((offset+days)/7)*7;
  const byDate={};
- db.operations.forEach(o=>{if(o.type!=='income'&&o.type!=='expense')return;(byDate[o.date]??=[]).push(o)});
+ db.operations.forEach(o=>{if(o.type!=='income'&&o.type!=='expense'&&o.type!=='debt_return')return;(byDate[o.date]??=[]).push(o)});
  // Добавляем в календарь будущие даты активных регулярных платежей.
  const monthStart=year+'-'+String(month+1).padStart(2,'0')+'-01';
  const monthEnd=year+'-'+String(month+1).padStart(2,'0')+'-'+String(days).padStart(2,'0');
@@ -693,7 +709,7 @@ function renderHomeCalendar(){
   const day=i-offset+1;
   if(day<1||day>days){html+='<button disabled aria-hidden="true"></button>';continue}
   const date=year+'-'+String(month+1).padStart(2,'0')+'-'+String(day).padStart(2,'0');
-  const ops=byDate[date]||[],hasIncome=ops.some(o=>o.type==='income'),hasExpense=ops.some(o=>o.type==='expense');
+  const ops=byDate[date]||[],hasIncome=ops.some(o=>o.type==='income'||o.type==='debt_return'),hasExpense=ops.some(o=>o.type==='expense');
   const classes=[date===calendarSelectedDate?'selected':'',date===today?'today':''].filter(Boolean).join(' ');
   html+='<button type="button" class="'+classes+'" data-calendar-date="'+date+'">'+day+'<span class="calendar-dots">'+(hasIncome?'<i class="income-dot"></i>':'')+(hasExpense?'<i class="expense-dot"></i>':'')+'</span></button>';
  }
@@ -702,10 +718,11 @@ function renderHomeCalendar(){
  const d=new Date(calendarSelectedDate+'T12:00:00');
  $('calendarSelectedTitle').textContent='Операции и планы за '+d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
  const inc=selected.filter(o=>o.type==='income').reduce((a,o)=>a+Number(o.amount||0),0);
+ const ret=selected.filter(o=>o.type==='debt_return').reduce((a,o)=>a+Number(o.amount||0),0);
  const exp=selected.filter(o=>o.type==='expense').reduce((a,o)=>a+Number(o.amount||0),0);
- $('calendarDayIncome').textContent=money(inc);$('calendarDayExpense').textContent=money(exp);
+ $('calendarDayIncome').textContent=money(inc);$('calendarDayDebtReturn').textContent=money(ret);$('calendarDayExpense').textContent=money(exp);
  const accountName=id=>db.accounts.find(a=>a.id===id)?.name||'Счёт';
- $('calendarDayList').innerHTML=selected.length?selected.map(o=>'<div class="calendar-operation '+(o.type==='income'?'income-row':'expense-row')+(o.planned?' planned-row':'')+'"><span><b>'+(o.type==='income'?'＋':'−')+' '+safe(o.category||'Без категории')+'</b><small>'+(o.planned?'📅 План · ':'')+safe(accountName(o.account))+(o.note?' · '+safe(o.note):'')+'</small></span><b>'+money(o.amount)+'</b></div>').join(''):empty('На эту дату операций и плановых платежей нет');
+ $('calendarDayList').innerHTML=selected.length?selected.map(o=>{const incoming=o.type==='income'||o.type==='debt_return';return '<div class="calendar-operation '+(incoming?'income-row':'expense-row')+(o.planned?' planned-row':'')+'"><span><b>'+(o.type==='debt_return'?'↩ Возврат долга':o.type==='income'?'＋':'−')+' '+safe(o.category||'Без категории')+'</b><small>'+(o.planned?'📅 План · ':'')+safe(accountName(o.account))+(o.note?' · '+safe(o.note):'')+'</small></span><b>'+money(o.amount)+'</b></div>'}).join(''):empty('На эту дату операций и плановых платежей нет');
 }
 function render(){
   renderCategoryEditor();
@@ -735,21 +752,21 @@ function render(){
     const pct=target>0?Math.min(100,saved/target*100):0;
     $('homeGoalProgress').innerHTML='Накоплено: <b>'+money(saved)+'</b> · '+Math.round(pct)+'%<div class="progress"><span style="width:'+pct+'%"></span></div>';
   }else $('homeGoalProgress').textContent='';
-  options('opAccount');options('transferFrom');options('transferTo');options('paymentAccount');
+  options('opAccount');options('transferFrom');options('transferTo');options('paymentAccount');options('debtSourceAccount');options('debtReturnAccount');const ds=$('paymentDebt');if(ds){const active=db.debts.filter(d=>d.direction==='theyOwe'&&Number(d.amount||0)>Number(d.paid||0));ds.innerHTML=active.map(d=>'<option value="'+d.id+'">'+safe(d.person)+' · остаток '+money(Number(d.amount||0)-Number(d.paid||0))+'</option>').join('')||'<option value="">Нет активных долгов</option>';}if($('paymentDebtField'))$('paymentDebtField').style.display=val('paymentType')==='debt_return'?'block':'none';
   $('accountList').innerHTML=db.accounts.length?db.accounts.map(a=>'<div class="item"><div style="min-width:0;flex:1"><b>'+safe(a.icon||'💳')+' '+safe(a.name)+'</b><small>Начальный остаток: '+money(a.initial)+(a.id===db.defaultAccountId?' · ⭐ Основной счёт':'')+(a.hidden?' · Скрыт с главной':'')+'</small><div class="actions"><select id="accountIcon_'+a.id+'" aria-label="Значок счёта"><option '+((a.icon||'💳')==='💳'?'selected':'')+'>💳</option><option '+(a.icon==='💵'?'selected':'')+'>💵</option><option '+(a.icon==='👛'?'selected':'')+'>👛</option><option '+(a.icon==='🏦'?'selected':'')+'>🏦</option><option '+(a.icon==='💰'?'selected':'')+'>💰</option><option '+(a.icon==='🐷'?'selected':'')+'>🐷</option><option '+(a.icon==='💼'?'selected':'')+'>💼</option><option '+(a.icon==='🪙'?'selected':'')+'>🪙</option><option '+(a.icon==='📱'?'selected':'')+'>📱</option><option '+(a.icon==='🏧'?'selected':'')+'>🏧</option><option '+(a.icon==='🎯'?'selected':'')+'>🎯</option></select><button class="secondary" data-id="'+a.id+'" onclick="saveAccountIcon(this.dataset.id)">Сохранить значок</button><button class="secondary" data-id="'+a.id+'" onclick="setDefaultAccount(this.dataset.id)">Сделать основным</button><button class="secondary" data-id="'+a.id+'" onclick="toggleAccountHidden(this.dataset.id)">'+(a.hidden?'Показывать':'Скрыть с главной')+'</button></div></div><div class="amount">'+money(accountBalance(a.id))+' <button class="danger" data-id="'+a.id+'" onclick="removeItem(\'accounts\',this.dataset.id)">Удалить</button></div></div>').join(''):empty('Счета пока не добавлены');
   const accountName=id=>db.accounts.find(a=>a.id===id)?.name||'Счёт';
   const ops=[...db.operations].sort((a,b)=>b.date.localeCompare(a.date));
   $('operationList').innerHTML=ops.length?ops.map(o=>{
-    const transfer=o.type==='transfer';
-    const title=transfer?'Перевод: '+safe(accountName(o.from))+' → '+safe(accountName(o.to)):safe(o.category);
-    return '<div class="item"><div><b>'+title+'</b><small>'+(o.date>today?'📅 План · ':'')+safe(o.date)+' · '+(transfer?'Перевод':safe(accountName(o.account)))+(o.note?' · '+safe(o.note):'')+'</small></div><div class="amount '+(o.type==='income'?'income':o.type==='expense'?'expense':'')+'">'+(o.type==='income'?'+':o.type==='expense'?'−':'')+money(o.amount)+' '+(transfer?'':'<button class="secondary" onclick="editOperation(\''+o.id+'\')">Изменить</button>')+' <button class="danger" onclick="removeItem(\'operations\',\''+o.id+'\')">Удалить</button></div></div>';
+    const transfer=o.type==='transfer',debtReturn=o.type==='debt_return';
+    const title=transfer?'Перевод: '+safe(accountName(o.from))+' → '+safe(accountName(o.to)):debtReturn?'Возврат долга':safe(o.category);
+    return '<div class="item"><div><b>'+title+'</b><small>'+(o.date>today?'📅 План · ':'')+safe(o.date)+' · '+(transfer?'Перевод':safe(accountName(o.account)))+(o.note?' · '+safe(o.note):'')+'</small></div><div class="amount '+(o.type==='income'||debtReturn?'income':o.type==='expense'?'expense':'')+'">'+(o.type==='income'||debtReturn?'+':o.type==='expense'?'−':'')+money(o.amount)+' '+(transfer?'':'<button class="secondary" onclick="editOperation(\''+o.id+'\')">Изменить</button>')+' <button class="danger" onclick="removeItem(\'operations\',\''+o.id+'\')">Удалить</button></div></div>';
   }).join(''):empty('Операций пока нет');
   $('recentOperations').innerHTML=ops.length?ops.slice(0,5).map(o=>'<div class="item"><div>'+safe(o.category||'Перевод')+'<small>'+(o.date>today?'📅 План · ':'')+safe(o.date)+'</small></div><b>'+money(o.amount)+'</b></div>').join(''):empty('Операций пока нет');
   $('budgetList').innerHTML=db.budgets.length?db.budgets.map(b=>{
     const spent=budgetSpent(b),left=b.amount+Number(b.carry||0)-spent,pct=Math.min(100,spent/(b.amount+Number(b.carry||0)||1)*100);
     return '<div class="item"><div style="width:100%"><b>'+safe(b.category)+' · '+(b.period==='month'?'Месяц':'Год')+'</b><small>План: '+money(b.amount)+' · Потрачено: '+money(spent)+' · Остаток: '+money(left)+'</small><div class="progress"><span style="width:'+pct+'%"></span></div></div><button class="danger" onclick="removeItem(\'budgets\',\''+b.id+'\')">Удалить</button></div>';
   }).join(''):empty('Бюджеты пока не заданы');
-  $('debtList').innerHTML=db.debts.length?db.debts.map(d=>'<div class="item"><div><b>'+(d.direction==='theyOwe'?'Мне должны: ':'Я должна: ')+safe(d.person)+'</b><small>Дата: '+safe(d.date)+' · Срок: '+safe(d.due||'не указан')+' · Остаток: '+money(d.amount-d.paid)+'</small></div><div><b>'+money(d.amount)+'</b><div class="actions"><button class="secondary" onclick="payDebt(\''+d.id+'\')">Погасить</button><button class="danger" onclick="removeItem(\'debts\',\''+d.id+'\')">Удалить</button></div></div></div>').join(''):empty('Долгов пока нет');
+  $('debtList').innerHTML=db.debts.length?db.debts.map(d=>'<div class="item"><div><b>'+(d.direction==='theyOwe'?'Мне должны: ':'Я должна: ')+safe(d.person)+'</b><small>Дата: '+safe(d.date)+' · Срок: '+safe(d.due||'не указан')+' · Погашено: '+money(d.paid)+' · Остаток: '+money(Math.max(0,d.amount-d.paid))+'</small><small>'+(d.sourceAccount?'Выдано из: '+safe(db.accounts.find(a=>a.id===d.sourceAccount)?.name||'Счёт')+' · ':'')+'Возврат/оплата через: '+safe(db.accounts.find(a=>a.id===(d.repaymentAccount||db.defaultAccountId))?.name||'Основной счёт')+'</small></div><div><b>'+money(d.amount)+'</b><div class="actions"><button class="secondary" onclick="payDebt(\''+d.id+'\')">Зафиксировать платёж</button><button class="danger" onclick="removeItem(\'debts\',\''+d.id+'\')">Удалить</button></div></div></div>').join(''):empty('Долгов пока нет');
   $('loanList').innerHTML=db.loans.length?db.loans.map(l=>'<div class="item"><div><b>'+safe(l.name)+'</b><small>'+safe(l.bank)+' · Платёж: '+money(l.payment)+' · Следующая дата: '+safe(l.due||'не указана')+'</small></div><div><button class="danger" onclick="removeItem(\'loans\',\''+l.id+'\')">Удалить</button></div></div>').join(''):empty('Кредитов пока нет');
   $('paymentList').innerHTML=db.payments.length?db.payments.map(p=>{const isIncome=p.type==='income';return '<div class="item"><div style="min-width:0"><b>'+(isIncome?'💰 ':'🔁 ')+safe(p.name)+'</b><small>'+(isIncome?'Регулярный доход':'Регулярный расход')+' · '+safe(({daily:'Ежедневно',weekly:'Еженедельно',fortnight:'Каждые 2 недели',monthly:'Ежемесячно',yearly:'Ежегодно'})[p.period]||p.period||'Ежемесячно')+' · Следующая дата: '+safe(paymentDisplayDate(p))+(p.end?' · До: '+safe(p.end):'')+' · '+safe(p.category|| (isIncome?'Дополнительный доход':'Регулярный платёж'))+'</small><div class="actions"><button class="secondary" onclick="confirmPayment(\''+p.id+'\')">Подтвердить '+(isIncome?'поступление':'оплату')+'</button><button class="secondary" onclick="editPayment(\''+p.id+'\')">Изменить сумму и даты</button><button class="danger" onclick="removeItem(\'payments\',\''+p.id+'\')">Удалить</button></div></div><b class="'+(isIncome?'income':'expense')+'">'+(isIncome?'+':'−')+money(p.amount)+'</b></div>'}).join(''):empty('Регулярных платежей и поступлений пока нет');
   $('goalList').innerHTML=db.goals.length?db.goals.map(g=>{
@@ -812,6 +829,7 @@ $('calendarPrev').onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()-1
 $('calendarNext').onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()+1);renderHomeCalendar();};
 $('homeCalendarGrid').onclick=e=>{const day=e.target.closest('button[data-calendar-date]');if(!day)return;calendarSelectedDate=day.dataset.calendarDate;renderHomeCalendar();};
 $('opType').onchange=renderCategoryOptions;
+$('paymentType').onchange=()=>{$('paymentDebtField').style.display=val('paymentType')==='debt_return'?'block':'none';};
 $('addCategory').onclick=addCategory;
 $('clearTestData').onclick=()=>{if(!confirm('Удалить все тестовые счета, операции, бюджеты, долги, кредиты, платежи, цели и покупки? Категории останутся.'))return;['accounts','operations','budgets','debts','loans','payments','goals','shopping'].forEach(k=>db[k]=[]);save();alert('Тестовые данные очищены. Категории сохранены.');};
 $('addOperation').onclick=addOperation;
