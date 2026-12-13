@@ -598,8 +598,13 @@ function confirmPayment(id){
   if(isDebtReturn){
     debt=db.debts.find(d=>d.id===p.debtId&&d.direction==='theyOwe');
     if(!debt)return alert('Связанный долг не найден. Проверьте карточку долга.');
-    amount=Math.min(amount,Math.max(0,Number(debt.amount||0)-Number(debt.paid||0)));
-    if(amount<=0)return alert('Этот долг уже полностью погашен.');
+    const remaining=Math.max(0,Number(debt.amount||0)-Number(debt.paid||0));
+    if(remaining<=0)return alert('Этот долг уже полностью погашен.');
+    const entered=prompt('Сколько фактически вернули? Запланировано: '+money(amount)+'. Остаток долга: '+money(remaining),String(Math.min(amount,remaining)));
+    if(entered===null)return;
+    amount=Number(String(entered).replace(',','.'));
+    if(!Number.isFinite(amount)||amount<=0)return alert('Введите сумму больше нуля.');
+    if(amount>remaining)return alert('Сумма больше остатка долга: '+money(remaining)+'.');
   }
   if(!confirm('Подтвердить '+(isDebtReturn?'возврат долга':isIncome?'поступление':'платёж')+' «'+p.name+'» на сумму '+money(amount)+'?'))return;
   db.operations.push({id:makeId(),type:isDebtReturn?'debt_return':isIncome?'income':'expense',amount,category:isDebtReturn?'Возврат долга':p.category||(isIncome?'Дополнительный доход':'Регулярный платёж'),account:p.account,date:today,note:(isDebtReturn?'Возврат долга: ':isIncome?'Регулярное поступление: ':'Регулярный платёж: ')+p.name,debtId:isDebtReturn?debt.id:undefined});
@@ -810,7 +815,7 @@ function render(){
     const spent=budgetSpent(b),left=b.amount+Number(b.carry||0)-spent,pct=Math.min(100,spent/(b.amount+Number(b.carry||0)||1)*100);
     return '<div class="item"><div style="width:100%"><b>'+safe(b.category)+' · '+(b.period==='month'?'Месяц':'Год')+'</b><small>План: '+money(b.amount)+' · Потрачено: '+money(spent)+' · Остаток: '+money(left)+'</small><div class="progress"><span style="width:'+pct+'%"></span></div></div><button class="danger" onclick="removeItem(\'budgets\',\''+b.id+'\')">Удалить</button></div>';
   }).join(''):empty('Бюджеты пока не заданы');
-  $('debtList').innerHTML=db.debts.length?db.debts.map(d=>'<div class="item"><div><b>'+(d.direction==='theyOwe'?'Мне должны: ':'Я должна: ')+safe(d.person)+'</b><small>Дата: '+safe(d.date)+' · Срок: '+safe(d.due||'не указан')+' · Погашено: '+money(d.paid)+' · Остаток: '+money(Math.max(0,d.amount-d.paid))+'</small><small>'+(d.sourceAccount?'Выдано из: '+safe(db.accounts.find(a=>a.id===d.sourceAccount)?.name||'Счёт')+' · ':'')+'Возврат/оплата через: '+safe(db.accounts.find(a=>a.id===(d.repaymentAccount||db.defaultAccountId))?.name||'Основной счёт')+'</small></div><div><b>'+money(d.amount)+'</b><div class="actions"><button class="secondary" onclick="payDebt(\''+d.id+'\')">Зафиксировать платёж</button><button class="secondary" onclick="editDebt(\''+d.id+'\')">Изменить</button><button class="danger" onclick="removeItem(\'debts\',\''+d.id+'\')">Удалить</button></div></div></div>').join(''):empty('Долгов пока нет');
+  $('debtList').innerHTML=db.debts.length?db.debts.map(d=>'<div class="item"><div><b>'+(d.direction==='theyOwe'?'Мне должны: ':'Я должна: ')+safe(d.person)+'</b><small>Дата: '+safe(d.date)+' · Срок: '+safe(d.due||'не указан')+' · Погашено: '+money(d.paid)+' · Остаток: '+money(Math.max(0,d.amount-d.paid))+'</small><small>'+(d.sourceAccount?'Выдано из: '+safe(db.accounts.find(a=>a.id===d.sourceAccount)?.name||'Счёт')+' · ':'')+'Возврат/оплата через: '+safe(db.accounts.find(a=>a.id===(d.repaymentAccount||db.defaultAccountId))?.name||'Основной счёт')+'</small></div><div><b>'+money(d.amount)+'</b><div class="actions"><button class="secondary" onclick="payDebt(\''+d.id+'\')">'+(d.direction==='theyOwe'?'Зафиксировать возврат':'Зафиксировать платёж')+'</button><button class="secondary" onclick="editDebt(\''+d.id+'\')">Изменить</button><button class="danger" onclick="removeItem(\'debts\',\''+d.id+'\')">Удалить</button></div></div></div>').join(''):empty('Долгов пока нет');
   db.debts.forEach((d,i)=>{
     const row=$('debtList').children[i];
     if(!row||!row.firstElementChild)return;
