@@ -607,7 +607,7 @@ function addDebt(){
 function addLoan(){
   if(!val('loanName')||num('loanPayment')<=0)return alert('Укажите название и сумму платежа по графику');
   if(!val('loanDue'))return alert('Укажите дату следующего платежа');
-  db.loans.push({id:makeId(),name:val('loanName'),bank:val('loanBank'),payment:num('loanPayment'),due:val('loanDue')});
+  db.loans.push({id:makeId(),name:val('loanName'),bank:val('loanBank'),payment:num('loanPayment'),due:val('loanDue'),anchorDay:Number(val('loanDue').slice(-2))});
   ['loanName','loanBank','loanPayment','loanDue'].forEach(id=>$(id).value='');
   save();
 }
@@ -679,7 +679,7 @@ function confirmPayment(id){
   if(!confirm('Подтвердить '+(isDebtReturn?'возврат долга':isIncome?'поступление':'платёж')+' «'+p.name+'» на сумму '+money(amount)+'?'))return;
   db.operations.push({id:makeId(),type:isDebtReturn?'debt_return':isIncome?'income':'expense',amount,category:isDebtReturn?'Возврат долга':p.category||(isIncome?'Дополнительный доход':'Регулярный платёж'),account:p.account,date:today,note:(isDebtReturn?'Возврат долга: ':isIncome?'Регулярное поступление: ':'Регулярный платёж: ')+p.name,debtId:isDebtReturn?debt.id:undefined,scheduledPaymentId:p.id,scheduledFor:p.date});
   if(isDebtReturn)debt.paid=Math.min(Number(debt.amount||0),Number(debt.paid||0)+amount);
-  const next=shiftPaymentDate(today,p.period||'monthly');
+  const next=shiftPaymentDate(today,p.period||'monthly',p.anchorDay||Number(String(p.date).slice(-2)));
   if((isDebtReturn&&debt.paid>=Number(debt.amount||0))||(p.end&&next>p.end))db.payments=db.payments.filter(x=>x.id!==id);else p.date=next;
   save();
 }
@@ -704,6 +704,9 @@ function addShopping(){
 function removeItem(type,id){
   const item=db[type].find(x=>x.id===id);
   if(!item)return;
+  if(type==='debts'&&db.operations.some(o=>o.debtId===id)){
+    alert('По этому долгу уже есть реальные операции возврата или погашения. Удаление запрещено, чтобы сохранить историю и правильные отчёты. Оставьте долг в истории с нулевым остатком.');return;
+  }
   if(type==='accounts'){
     const used=db.operations.some(o=>o.account===id||o.from===id||o.to===id)||db.payments.some(p=>p.account===id)||db.debts.some(d=>d.sourceAccount===id||d.repaymentAccount===id);
     if(used){alert('Этот счёт уже связан с операциями, долгами или регулярными платежами. Чтобы не потерять историю и не исказить баланс, удаление запрещено. Сначала перенесите связанные записи на другой счёт.');return;}
