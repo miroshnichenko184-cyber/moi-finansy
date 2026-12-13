@@ -581,7 +581,13 @@ function editPayment(id){
   if(end===null)return;
   if(end&&!/^\d{4}-\d{2}-\d{2}$/.test(end))return alert('Проверьте дату окончания.');
   if(end&&end<date)return alert('Дата окончания не может быть раньше следующей даты операции.');
-  p.amount=amount;p.date=date;p.end=end;
+  const accountChoices=db.accounts.map((a,i)=>(i+1)+'. '+a.name).join('\n');
+  const currentAccount=Math.max(0,db.accounts.findIndex(a=>a.id===p.account));
+  const accountChoice=prompt('Счёт для этой операции (введите номер):\n'+accountChoices,String(currentAccount+1));
+  if(accountChoice===null)return;
+  const account=db.accounts[Number(accountChoice)-1];
+  if(!account)return alert('Выберите существующий счёт.');
+  p.amount=amount;p.date=date;p.end=end;p.account=account.id;
   save();
 }
 function confirmPayment(id){
@@ -641,6 +647,15 @@ function editDebt(id){
   if(amount<Number(d.paid||0))return alert('Новая сумма не может быть меньше уже погашенной суммы '+money(d.paid)+'.');
   const due=prompt('Вернуть до (ГГГГ-ММ-ДД), пусто — без срока:',d.due||'');if(due===null)return;
   const note=prompt('Комментарий:',d.note||'');if(note===null)return;
+  if(db.accounts.length){
+    const choices=db.accounts.map((a,i)=>(i+1)+'. '+a.name).join('\n');
+    const current=Math.max(0,db.accounts.findIndex(a=>a.id===d.repaymentAccount));
+    const choice=prompt('Счёт, на который получать возвраты / с которого платить (введите номер):\n'+choices,String(current+1));
+    if(choice===null)return;
+    const account=db.accounts[Number(choice)-1];
+    if(!account)return alert('Выберите существующий счёт.');
+    d.repaymentAccount=account.id;
+  }
   d.person=person.trim();d.amount=amount;d.due=due.trim();d.note=note;save();
 }
 function payDebt(id){
@@ -799,13 +814,26 @@ function render(){
   db.debts.forEach((d,i)=>{
     const row=$('debtList').children[i];
     if(!row||!row.firstElementChild)return;
-    const history=db.operations.filter(o=>o.debtId===d.id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+    const history=db.operations.filter(o=>o.debtId===d.id).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+    let remaining=Number(d.amount||0);
+    const entries=history.map(o=>{
+      remaining=Math.max(0,remaining-Number(o.amount||0));
+      return safe(o.date)+' — '+money(o.amount)+' (остаток '+money(remaining)+')';
+    });
     const line=document.createElement('small');
-    line.innerHTML=history.length?'<b>История платежей:</b> '+history.map(o=>safe(o.date)+' — '+money(o.amount)).join('; '):'Платежей пока нет';
+    line.innerHTML=entries.length?'<b>История платежей:</b> '+entries.join('; '):'Платежей пока нет';
     row.firstElementChild.appendChild(line);
   });
   $('loanList').innerHTML=db.loans.length?db.loans.map(l=>'<div class="item"><div><b>'+safe(l.name)+'</b><small>'+safe(l.bank)+' · Платёж: '+money(l.payment)+' · Следующая дата: '+safe(l.due||'не указана')+'</small></div><div><button class="danger" onclick="removeItem(\'loans\',\''+l.id+'\')">Удалить</button></div></div>').join(''):empty('Кредитов пока нет');
-  $('paymentList').innerHTML=db.payments.length?db.payments.map(p=>{const isIncome=p.type==='income';return '<div class="item"><div style="min-width:0"><b>'+(isIncome?'💰 ':'🔁 ')+safe(p.name)+'</b><small>'+(isIncome?'Регулярный доход':'Регулярный расход')+' · '+safe(({daily:'Ежедневно',weekly:'Еженедельно',fortnight:'Каждые 2 недели',monthly:'Ежемесячно',yearly:'Ежегодно'})[p.period]||p.period||'Ежемесячно')+' · Следующая дата: '+safe(paymentDisplayDate(p))+(p.end?' · До: '+safe(p.end):'')+' · '+safe(p.category|| (isIncome?'Дополнительный доход':'Регулярный платёж'))+'</small><div class="actions"><button class="secondary" onclick="confirmPayment(\''+p.id+'\')">Подтвердить '+(isIncome?'поступление':'оплату')+'</button><button class="secondary" onclick="editPayment(\''+p.id+'\')">Изменить сумму и даты</button><button class="danger" onclick="removeItem(\'payments\',\''+p.id+'\')">Удалить</button></div></div><b class="'+(isIncome?'income':'expense')+'">'+(isIncome?'+':'−')+money(p.amount)+'</b></div>'}).join(''):empty('Регулярных платежей и поступлений пока нет');
+  $('paymentList').innerHTML=db.payments.length?db.payments.map(p=>{
+    const isIncome=p.type==='income',isDebtReturn=p.type==='debt_return';
+    const linkedDebt=isDebtReturn?db.debts.find(d=>d.id===p.debtId):null;
+    const kind=isDebtReturn?'Регулярный возврат долга':isIncome?'Регулярный доход':'Регулярный расход';
+    const accountName=db.accounts.find(a=>a.id===p.account)?.name||'Счёт не выбран';
+    const overdue=p.date<today?' · ⚠ Просрочено':'';
+    const debtLeft=linkedDebt?' · Остаток долга: '+money(Math.max(0,Number(linkedDebt.amount||0)-Number(linkedDebt.paid||0))):'';
+    return '<div class="item"><div style="min-width:0"><b>'+(isDebtReturn?'↩️ ':isIncome?'💰 ':'🔁 ')+safe(p.name)+'</b><small>'+kind+' · '+safe(({daily:'Ежедневно',weekly:'Еженедельно',fortnight:'Каждые 2 недели',monthly:'Ежемесячно',yearly:'Ежегодно'})[p.period]||p.period||'Ежемесячно')+' · Следующая дата: '+safe(paymentDisplayDate(p))+overdue+(p.end?' · До: '+safe(p.end):'')+' · '+safe(accountName)+debtLeft+'</small><div class="actions"><button class="secondary" onclick="confirmPayment(\''+p.id+'\')">Подтвердить '+(isDebtReturn?'возврат':isIncome?'поступление':'оплату')+'</button><button class="secondary" onclick="editPayment(\''+p.id+'\')">Изменить сумму, даты и счёт</button><button class="danger" onclick="removeItem(\'payments\',\''+p.id+'\')">Удалить</button></div></div><b class="'+(isIncome||isDebtReturn?'income':'expense')+'">'+(isIncome||isDebtReturn?'+':'−')+money(p.amount)+'</b></div>';
+  }).join(''):empty('Регулярных платежей и поступлений пока нет');
   $('goalList').innerHTML=db.goals.length?db.goals.map(g=>{
     const target=Math.max(0,Number(g.target||0));
     const saved=goalSavedAmount(g);
