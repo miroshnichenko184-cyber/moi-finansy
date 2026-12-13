@@ -911,9 +911,15 @@ function render(){
   const maxMonthly=Math.max(1,...monthRows.flatMap(x=>[x.income,x.expense]));
   $('monthlyReport').innerHTML=db.operations.some(o=>o.type==='income'||o.type==='expense')?'<div class="report-legend"><span>Доходы</span><span class="expense-key">Расходы</span></div>'+monthRows.map(m=>'<div class="report-month"><div class="report-month-title">'+safe(m.label)+'</div><div class="report-line"><span>Доходы</span><div class="report-track"><div class="report-fill report-income" style="width:'+(m.income/maxMonthly*100)+'%"></div></div><b>'+money(m.income)+'</b></div><div class="report-line"><span>Расходы</span><div class="report-track"><div class="report-fill report-expense" style="width:'+(m.expense/maxMonthly*100)+'%"></div></div><b>'+money(m.expense)+'</b></div></div>').join(''):empty('Добавьте доходы и расходы, чтобы увидеть график');
   const cats={};
-  selected.filter(o=>o.type==='expense').forEach(o=>{const key=o.category||'Без категории';cats[key]=(cats[key]||0)+Number(o.amount||0)});
-  const catTotal=Object.values(cats).reduce((a,v)=>a+v,0);
-  $('categoryReport').innerHTML=Object.keys(cats).length?Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="item" style="display:block"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+safe(k)+'</b><b>'+money(v)+'</b></div><div class="progress"><span style="width:'+(catTotal?v/catTotal*100:0)+'%"></span></div><small>'+Math.round(v/(catTotal||1)*100)+'% расходов за период</small></div>').join(''):empty('За выбранный период расходов пока нет');
+  selected.filter(o=>o.type==='expense').forEach(o=>{
+   const parts=String(o.category||'Без категории').split(' / ');
+   const main=parts[0],sub=parts.length>1?parts.slice(1).join(' / '):null;
+   if(!cats[main])cats[main]={total:0,children:{}};
+   cats[main].total+=Number(o.amount||0);
+   if(sub)cats[main].children[sub]=(cats[main].children[sub]||0)+Number(o.amount||0);
+  });
+  const catTotal=Object.values(cats).reduce((a,v)=>a+v.total,0);
+  $('categoryReport').innerHTML=Object.keys(cats).length?Object.entries(cats).sort((a,b)=>b[1].total-a[1].total).map(([k,v])=>'<div class="item" style="display:block"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+safe(k)+'</b><b>'+money(v.total)+'</b></div><div class="progress"><span style="width:'+(catTotal?v.total/catTotal*100:0)+'%"></span></div><small>'+Math.round(v.total/(catTotal||1)*100)+'% расходов за период</small>'+(Object.keys(v.children).length?'<div style="margin:8px 0 0 12px;border-left:2px solid var(--line);padding-left:10px">'+Object.entries(v.children).sort((a,b)=>b[1]-a[1]).map(([sub,amount])=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0"><span>↳ '+safe(sub)+'</span><b>'+money(amount)+'</b></div>').join('')+'</div>':'')+'</div>').join(''):empty('За выбранный период расходов пока нет');
 }
 $('menu').addEventListener('click',e=>{
   const btn=e.target.closest('button[data-tab]');
