@@ -163,9 +163,11 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <div class="calendar-weekdays"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
 <div id="homeCalendarGrid" class="calendar-grid"></div>
 <div class="calendar-legend"><span class="income-dot"></span> Доход <span class="expense-dot"></span> Расход</div>
+<div class="calendar-card" style="margin:10px 0;background:#faf9fc"><b>Итоги месяца с учётом планов</b><div class="calendar-day-totals"><span class="income">Доходы: <b id="calendarMonthIncome">0 ₽</b></span><span class="income">Возвраты: <b id="calendarMonthDebtReturn">0 ₽</b></span><span class="expense">Расходы: <b id="calendarMonthExpense">0 ₽</b></span></div></div>
 <div class="calendar-day-details">
 <b id="calendarSelectedTitle">Операции за день</b>
 <div class="calendar-day-totals"><span class="income">Доходы: <b id="calendarDayIncome">0 ₽</b></span><span class="income">Возврат долгов: <b id="calendarDayDebtReturn">0 ₽</b></span><span class="expense">Расходы: <b id="calendarDayExpense">0 ₽</b></span></div>
+<div style="margin:10px 0;padding:10px;background:#f4f1fb;border-radius:10px"><small id="calendarProjectedLabel">Прогнозный остаток на выбранную дату</small><b id="calendarProjectedBalance" style="display:block;font-size:20px;margin-top:4px">0 ₽</b></div>
 <div id="calendarDayList" class="empty">На эту дату операций нет</div>
 </div>
 </div>
@@ -882,6 +884,27 @@ function renderHomeCalendar(){
  const ret=selected.filter(o=>o.type==='debt_return').reduce((a,o)=>a+Number(o.amount||0),0);
  const exp=selected.filter(o=>o.type==='expense').reduce((a,o)=>a+Number(o.amount||0),0);
  $('calendarDayIncome').textContent=money(inc);$('calendarDayDebtReturn').textContent=money(ret);$('calendarDayExpense').textContent=money(exp);
+ const monthEvents=Object.values(byDate).flat();
+ const monthIncome=monthEvents.filter(o=>o.type==='income').reduce((a,o)=>a+Number(o.amount||0),0);
+ const monthReturns=monthEvents.filter(o=>o.type==='debt_return').reduce((a,o)=>a+Number(o.amount||0),0);
+ const monthExpense=monthEvents.filter(o=>o.type==='expense').reduce((a,o)=>a+Number(o.amount||0),0);
+ $('calendarMonthIncome').textContent=money(monthIncome);$('calendarMonthDebtReturn').textContent=money(monthReturns);$('calendarMonthExpense').textContent=money(monthExpense);
+ const currentBalance=db.accounts.reduce((sum,a)=>sum+accountBalance(a.id),0);
+ let projectedBalance=currentBalance;
+ if(calendarSelectedDate>today){
+  monthEvents.filter(o=>o.date>today&&o.date<=calendarSelectedDate).forEach(o=>{
+   if(o.type==='income'||o.type==='debt_return')projectedBalance+=Number(o.amount||0);
+   else if(o.type==='expense')projectedBalance-=Number(o.amount||0);
+  });
+ }else{
+  projectedBalance=db.accounts.reduce((sum,a)=>sum+Number(a.initial||0),0);
+  db.operations.filter(o=>o.date&&o.date<=calendarSelectedDate).forEach(o=>{
+   if(o.type==='income'||o.type==='debt_return')projectedBalance+=Number(o.amount||0);
+   else if(o.type==='expense')projectedBalance-=Number(o.amount||0);
+  });
+ }
+ $('calendarProjectedBalance').textContent=money(projectedBalance);
+ $('calendarProjectedLabel').textContent=calendarSelectedDate>today?'Прогнозный остаток на выбранную дату':'Фактический остаток по операциям на выбранную дату';
  const accountName=id=>db.accounts.find(a=>a.id===id)?.name||'Счёт';
  $('calendarDayList').innerHTML=selected.length?selected.map(o=>{const incoming=o.type==='income'||o.type==='debt_return';return '<div class="calendar-operation '+(incoming?'income-row':'expense-row')+(o.planned?' planned-row':'')+'"><span><b>'+(o.type==='debt_return'?'↩ Возврат долга':o.type==='income'?'＋':'−')+' '+safe(o.category||'Без категории')+'</b><small>'+(o.planned?'📅 План · ':'')+safe(accountName(o.account))+(o.note?' · '+safe(o.note):'')+'</small></span><b>'+money(o.amount)+'</b></div>'}).join(''):empty('На эту дату операций и плановых платежей нет');
 }
