@@ -168,6 +168,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <b id="calendarSelectedTitle">Операции за день</b>
 <div class="calendar-day-totals"><span class="income">Доходы: <b id="calendarDayIncome">0 ₽</b></span><span class="income">Возврат долгов: <b id="calendarDayDebtReturn">0 ₽</b></span><span class="expense">Расходы: <b id="calendarDayExpense">0 ₽</b></span></div>
 <div style="margin:10px 0;padding:10px;background:#f4f1fb;border-radius:10px"><small id="calendarProjectedLabel">Прогнозный остаток на выбранную дату</small><b id="calendarProjectedBalance" style="display:block;font-size:20px;margin-top:4px">0 ₽</b></div>
+<div id="calendarForecastBreakdown" style="margin:10px 0"></div>
 <div id="calendarDayList" class="empty">На эту дату операций нет</div>
 </div>
 </div>
@@ -891,8 +892,9 @@ function renderHomeCalendar(){
  $('calendarMonthIncome').textContent=money(monthIncome);$('calendarMonthDebtReturn').textContent=money(monthReturns);$('calendarMonthExpense').textContent=money(monthExpense);
  const currentBalance=db.accounts.reduce((sum,a)=>sum+accountBalance(a.id),0);
  let projectedBalance=currentBalance;
+ const forecastEvents=monthEvents.filter(o=>o.date>today&&o.date<=calendarSelectedDate&&(o.type==='income'||o.type==='debt_return'||o.type==='expense')).sort((a,b)=>a.date.localeCompare(b.date));
  if(calendarSelectedDate>today){
-  monthEvents.filter(o=>o.date>today&&o.date<=calendarSelectedDate).forEach(o=>{
+  forecastEvents.forEach(o=>{
    if(o.type==='income'||o.type==='debt_return')projectedBalance+=Number(o.amount||0);
    else if(o.type==='expense')projectedBalance-=Number(o.amount||0);
   });
@@ -905,6 +907,18 @@ function renderHomeCalendar(){
  }
  $('calendarProjectedBalance').textContent=money(projectedBalance);
  $('calendarProjectedLabel').textContent=calendarSelectedDate>today?'Прогнозный остаток на выбранную дату':'Фактический остаток по операциям на выбранную дату';
+ if(calendarSelectedDate>today){
+  let running=currentBalance;
+  const rows=forecastEvents.map(o=>{
+   const incoming=o.type==='income'||o.type==='debt_return';
+   const amount=Number(o.amount||0);
+   running+=incoming?amount:-amount;
+   const dateLabel=new Date(o.date+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
+   const title=o.type==='debt_return'?'Возврат долга':o.type==='income'?'Доход':'Расход';
+   return '<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #eee"><span style="min-width:0"><b>'+title+' · '+safe(o.category||'Без категории')+'</b><small style="display:block;color:#777">'+dateLabel+(o.planned?' · План':'')+(o.note?' · '+safe(o.note):'')+'</small></span><span style="text-align:right;white-space:nowrap"><b style="color:'+(incoming?'#16834a':'#bd4545')+'">'+(incoming?'+':'−')+money(amount)+'</b><small style="display:block;color:#666">Остаток: '+money(running)+'</small></span></div>';
+  }).join('');
+  $('calendarForecastBreakdown').innerHTML='<div style="padding:10px;background:#fff;border:1px solid #e8e4ef;border-radius:10px"><b>Из чего складывается прогноз</b><div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #eee"><span>Текущий остаток</span><b>'+money(currentBalance)+'</b></div>'+(rows||'<small style="display:block;padding:8px 0;color:#777">До этой даты будущих операций нет.</small>')+'<div style="display:flex;justify-content:space-between;gap:8px;padding-top:9px"><b>Прогнозный остаток</b><b>'+money(projectedBalance)+'</b></div></div>';
+ }else $('calendarForecastBreakdown').innerHTML='';
  const accountName=id=>db.accounts.find(a=>a.id===id)?.name||'Счёт';
  $('calendarDayList').innerHTML=selected.length?selected.map(o=>{const incoming=o.type==='income'||o.type==='debt_return';return '<div class="calendar-operation '+(incoming?'income-row':'expense-row')+(o.planned?' planned-row':'')+'"><span><b>'+(o.type==='debt_return'?'↩ Возврат долга':o.type==='income'?'＋':'−')+' '+safe(o.category||'Без категории')+'</b><small>'+(o.planned?'📅 План · ':'')+safe(accountName(o.account))+(o.note?' · '+safe(o.note):'')+'</small></span><b>'+money(o.amount)+'</b></div>'}).join(''):empty('На эту дату операций и плановых платежей нет');
 }
