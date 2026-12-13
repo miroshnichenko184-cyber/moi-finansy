@@ -603,7 +603,7 @@ function addBudget(){
   if(amount<=0)return alert('Укажите сумму бюджета');
   const period=val('budgetPeriod'),category=val('budgetCategory');
   const old=db.budgets.find(b=>b.period===period&&b.category===category);
-  if(old){old.amount=amount}
+  if(old){old.amount=amount;if(!old.createdAt)old.createdAt=today;}
   else db.budgets.push({id:makeId(),period,category,amount,carry:0,createdAt:today});
   $('budgetAmount').value='';
   save();
