@@ -94,6 +94,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=operations]').click()">Операции<b id="homeOperations">0</b></button>
 <button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=debts]').click()">Активные долги<b id="homeDebts">0</b></button>
 <button type="button" class="dashboard-tile" onclick="document.querySelector('#menu button[data-tab=goals]').click()">Финансовые цели<b id="homeGoals">0</b></button>
+<div class="dashboard-tile">🐷 Накоплено в «Кубышке»<b id="homeSavings">0 ₽</b></div>
 </div>
 <div class="debt-summary">
 <div><small>💚 Мне должны</small><b id="homeTheyOwe" class="debt-in">0 ₽</b></div>
@@ -198,10 +199,8 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <section class="panel" id="goals">
 <h2>Финансовые цели</h2>
 <div class="field"><label>Название цели</label><input id="goalName" placeholder="Например, отпуск"></div>
-<div class="grid">
 <div class="field"><label>Нужно накопить, ₽</label><input id="goalTarget" type="number" min="0"></div>
-<div class="field"><label>Первоначальное пополнение, ₽</label><input id="goalSaved" type="number" min="0" value="0"></div>
-</div>
+<p class="empty">Накопления автоматически берутся со счёта «Кубышка». Пополняйте или уменьшайте этот счёт — сумма и процент выполнения изменятся сами.</p>
 <button class="primary" id="addGoal">Добавить цель</button>
 <div class="statcards"><div>Всего накоплено<b id="goalsSavedTotal">0 ₽</b></div><div>Осталось накопить<b id="goalsLeftTotal">0 ₽</b></div></div>
 <h3>Мои цели</h3>
@@ -271,6 +270,10 @@ function accountBalance(id){
   });
   return total;
 }
+function savingsBalance(){
+  const a=db.accounts.find(x=>String(x.name||'').trim().toLocaleLowerCase('ru-RU')==='кубышка');
+  return a?accountBalance(a.id):0;
+}
 function addOperation(){
   const amount=num('opAmount');
   if(amount<=0)return alert('Укажите сумму больше нуля');
@@ -325,8 +328,8 @@ function addPayment(){
 }
 function addGoal(){
   if(!val('goalName')||num('goalTarget')<=0)return alert('Укажите цель и нужную сумму');
-  db.goals.push({id:makeId(),name:val('goalName'),target:num('goalTarget'),saved:num('goalSaved')});
-  ['goalName','goalTarget','goalSaved'].forEach(id=>$(id).value='');
+  db.goals.push({id:makeId(),name:val('goalName'),target:num('goalTarget'),saved:0});
+  ['goalName','goalTarget'].forEach(id=>$(id).value='');
   save();
 }
 function addShopping(){
@@ -387,6 +390,7 @@ function render(){
   $('debtTheyOwe').textContent=money(theyOwe);
   $('debtIOwe').textContent=money(iOwe);
   $('homeGoals').textContent=db.goals.length;
+  $('homeSavings').textContent=money(savingsBalance());
   options('opAccount');options('transferFrom');options('transferTo');
   $('accountList').innerHTML=db.accounts.length?db.accounts.map(a=>'<div class="item"><div><b>🏦 '+safe(a.name)+'</b><small>Начальный остаток: '+money(a.initial)+'</small></div><div class="amount">'+money(accountBalance(a.id))+' <button class="danger" onclick="removeItem(\'accounts\',\''+a.id+'\')">Удалить</button></div></div>').join(''):empty('Счета пока не добавлены');
   const accountName=id=>db.accounts.find(a=>a.id===id)?.name||'Счёт';
@@ -404,11 +408,13 @@ function render(){
   $('debtList').innerHTML=db.debts.length?db.debts.map(d=>{const left=Math.max(0,(Number(d.amount)||0)-(Number(d.paid)||0));const cls=d.direction==='theyOwe'?'debt-in':'debt-out';return '<div class="item"><div><b class="'+cls+'">'+(d.direction==='theyOwe'?'Мне должны: ':'Я должна: ')+safe(d.person)+'</b><small>Дата: '+safe(d.date)+' · Срок: '+safe(d.due||'не указан')+' · Остаток: '+money(left)+'</small></div><div><b class="'+cls+'">'+money(left)+'</b><div class="actions"><button class="secondary" onclick="payDebt(\\''+d.id+'\\')">Погасить</button><button class="danger" onclick="removeItem(\\'debts\\',\\''+d.id+'\\')">Удалить</button></div></div></div>';}).join(''):empty('Долгов пока нет');
   $('loanList').innerHTML=db.loans.length?db.loans.map(l=>'<div class="item"><div><b>'+safe(l.name)+'</b><small>'+safe(l.bank)+' · Платёж: '+money(l.payment)+' · Следующая дата: '+safe(l.due||'не указана')+'</small></div><div><b>'+money(l.balance)+'</b><button class="danger" onclick="removeItem(\'loans\',\''+l.id+'\')">Удалить</button></div></div>').join(''):empty('Кредитов пока нет');
   $('paymentList').innerHTML=db.payments.length?db.payments.map(p=>'<div class="item"><div><b>'+safe(p.name)+'</b><small>'+safe(p.period)+' · Следующая дата: '+safe(p.date||'не указана')+'</small></div><div><b>'+money(p.amount)+'</b><button class="danger" onclick="removeItem(\'payments\',\''+p.id+'\')">Удалить</button></div></div>').join(''):empty('Регулярных платежей пока нет');
-  $('goalsSavedTotal').textContent=money(db.goals.reduce((sum,g)=>sum+(Number(g.saved)||0),0));
-  $('goalsLeftTotal').textContent=money(db.goals.reduce((sum,g)=>sum+Math.max(0,(Number(g.target)||0)-(Number(g.saved)||0)),0));
+  const sharedSaved=savingsBalance();
+  const totalTarget=db.goals.reduce((sum,g)=>sum+(Number(g.target)||0),0);
+  $('goalsSavedTotal').textContent=money(sharedSaved);
+  $('goalsLeftTotal').textContent=money(Math.max(0,totalTarget-sharedSaved));
   $('goalList').innerHTML=db.goals.length?db.goals.map(g=>{
-    const pct=Math.min(100,g.saved/(g.target||1)*100);
-    return '<div class="item"><div style="width:100%"><b>🎯 '+safe(g.name)+'</b><small>Накоплено: '+money(g.saved)+' из '+money(g.target)+'</small><div class="progress"><span style="width:'+pct+'%"></span></div></div><div class="actions"><button class="secondary" onclick="addToGoal(\''+g.id+'\')">Пополнить</button><button class="danger" onclick="removeItem(\'goals\',\''+g.id+'\')">Удалить</button></div></div>';
+    const pct=Math.min(100,sharedSaved/(Number(g.target)||1)*100);
+    return '<div class="item"><div style="width:100%"><b>🎯 '+safe(g.name)+'</b><small>Накоплено на счёте «Кубышка»: '+money(sharedSaved)+' из '+money(g.target)+' · Выполнено: '+pct.toFixed(1)+'%</small><div class="progress"><span style="width:'+pct+'%"></span></div></div><div class="actions"><button class="danger" onclick="removeItem(\\'goals\\',\\''+g.id+'\\')">Удалить</button></div></div>';
   }).join(''):empty('Целей пока нет');
   const icons={'молоко':'🥛','сыр':'🧀','хлеб':'🍞','яйц':'🥚','мясо':'🥩','рыб':'🐟','яблок':'🍎','банан':'🍌','картоф':'🥔','кофе':'☕','чай':'🍵','вода':'💧','масло':'🧈','овощ':'🥦','фрукт':'🍇'};
   $('shoppingList').innerHTML=db.shopping.length?db.shopping.map(s=>{
