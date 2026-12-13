@@ -367,7 +367,9 @@ function empty(text){return '<p class="empty">'+text+'</p>'}
 function options(id, selected){
   const el=$(id);
   if(!db.accounts.length){el.innerHTML='<option value="">Сначала добавьте счёт</option>';return}
-  const preferred=selected||(['opAccount','homeExpenseAccount','homeIncomeAccount','paymentAccount'].includes(id)?db.defaultAccountId:null);
+  const piggy=db.accounts.find(a=>String(a.name||'').trim().toLocaleLowerCase('ru-RU')==='кубышка');
+  const wallet=db.accounts.find(a=>['кошелёк','кошелек'].includes(String(a.name||'').trim().toLocaleLowerCase('ru-RU')));
+  const preferred=selected||(id==='debtSourceAccount'?piggy?.id:id==='debtReturnAccount'?wallet?.id:(['opAccount','homeExpenseAccount','homeIncomeAccount','paymentAccount'].includes(id)?db.defaultAccountId:null));
   el.innerHTML=db.accounts.map(a=>'<option value="'+a.id+'" '+(a.id===preferred?'selected':'')+'>'+safe(a.icon||'💳')+' '+safe(a.name)+(a.hidden?' · скрыт':'')+'</option>').join('');
 }
 function accountBalance(id){
@@ -642,6 +644,7 @@ function payDebt(id){
   if(!confirm((incoming?'Зафиксировать возврат долга':'Зафиксировать погашение долга')+' '+money(amount)+'?'))return;
   db.operations.push({id:makeId(),type:incoming?'debt_return':'expense',amount,category:incoming?'Возврат долга':'Погашение долга',account:accountId,date:today,note:(incoming?'Возврат от ':'Погашение долга: ')+d.person,debtId:d.id});
   d.paid=Math.min(Number(d.amount||0),Number(d.paid||0)+amount);
+  if(d.paid>=Number(d.amount||0))db.payments=db.payments.filter(p=>p.debtId!==d.id);
   save();
 }
 function addToGoal(id){
