@@ -55,7 +55,7 @@ button.danger{background:#fff0f1;color:var(--red);border:0;border-radius:9px;pad
 .report-income{background:#329b70}.report-expense{background:#d56b73}
 .report-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:8px 0}
 .report-legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;background:#329b70}
-.report-legend .expense-key:before{background:#d56b73}
+.report-legend .expense-key:before{background:#d56b73}.report-legend .debt-key:before{background:#6b91c9}.report-debt{background:#6b91c9}
 .checkline{display:flex;align-items:center;gap:9px}
 .checkline input{width:auto}
 .shop-done{text-decoration:line-through;color:#999}
@@ -301,10 +301,11 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <div class="statcards">
 <div>Доходы за всё время<b id="allIncome">0 ₽</b></div>
 <div>Расходы за всё время<b id="allExpense">0 ₽</b></div>
-<div>Разница за выбранный период<b id="reportNet">0 ₽</b></div>
+<div>Разница доходов и расходов<b id="reportNet">0 ₽</b></div>
+<div>Возвраты долгов за период<b id="reportDebtReturns" class="income">0 ₽</b></div>
 <div>Операций за период<b id="reportCount">0</b></div>
 </div>
-<h3>Доходы и расходы за последние 6 месяцев</h3>
+<h3>Доходы, расходы и возвраты долгов за последние 6 месяцев</h3>
 <div id="monthlyReport" class="empty">Пока нет данных</div>
 <h3>Расходы по категориям за выбранный период</h3>
 <div id="categoryReport" class="empty">Пока нет данных</div>
@@ -714,12 +715,16 @@ function toggleShopping(id){
 }
 function budgetSpent(b){
   const now=new Date();
+  const category=String(b.category||'');
   return db.operations.filter(o=>{
-    if(o.type!=='expense'||o.category!==b.category)return false;
+    if(o.type!=='expense'||o.date>today)return false;
+    const operationCategory=String(o.category||'');
+    const belongs=operationCategory===category||operationCategory.startsWith(category+' / ');
+    if(!belongs)return false;
     const d=new Date(o.date+'T12:00:00');
     if(b.period==='month')return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();
     return d.getFullYear()===now.getFullYear();
-  }).reduce((s,o)=>s+o.amount,0);
+  }).reduce((s,o)=>s+Number(o.amount||0),0);
 }
 let calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);
 let calendarSelectedDate=today;
@@ -897,6 +902,8 @@ function render(){
   const selectedIncome=selected.filter(o=>o.type==='income').reduce((a,o)=>a+Number(o.amount||0),0);
   const selectedExpense=selected.filter(o=>o.type==='expense').reduce((a,o)=>a+Number(o.amount||0),0);
   $('reportNet').textContent=money(selectedIncome-selectedExpense);
+  const selectedDebtReturns=selected.filter(o=>o.type==='debt_return').reduce((a,o)=>a+Number(o.amount||0),0);
+  $('reportDebtReturns').textContent=money(selectedDebtReturns);
   $('reportCount').textContent=selected.length;
   const monthRows=[];
   for(let offset=5;offset>=0;offset--){
@@ -906,10 +913,10 @@ function render(){
       const od=new Date(o.date+'T12:00:00');
       return od.getMonth()===d.getMonth()&&od.getFullYear()===d.getFullYear();
     });
-    monthRows.push({label:d.toLocaleDateString('ru-RU',{month:'long',year:'numeric'}),income:list.filter(o=>o.type==='income').reduce((a,o)=>a+Number(o.amount||0),0),expense:list.filter(o=>o.type==='expense').reduce((a,o)=>a+Number(o.amount||0),0)});
+    monthRows.push({label:d.toLocaleDateString('ru-RU',{month:'long',year:'numeric'}),income:list.filter(o=>o.type==='income').reduce((a,o)=>a+Number(o.amount||0),0),expense:list.filter(o=>o.type==='expense').reduce((a,o)=>a+Number(o.amount||0),0),debtReturns:list.filter(o=>o.type==='debt_return').reduce((a,o)=>a+Number(o.amount||0),0)});
   }
-  const maxMonthly=Math.max(1,...monthRows.flatMap(x=>[x.income,x.expense]));
-  $('monthlyReport').innerHTML=db.operations.some(o=>o.type==='income'||o.type==='expense')?'<div class="report-legend"><span>Доходы</span><span class="expense-key">Расходы</span></div>'+monthRows.map(m=>'<div class="report-month"><div class="report-month-title">'+safe(m.label)+'</div><div class="report-line"><span>Доходы</span><div class="report-track"><div class="report-fill report-income" style="width:'+(m.income/maxMonthly*100)+'%"></div></div><b>'+money(m.income)+'</b></div><div class="report-line"><span>Расходы</span><div class="report-track"><div class="report-fill report-expense" style="width:'+(m.expense/maxMonthly*100)+'%"></div></div><b>'+money(m.expense)+'</b></div></div>').join(''):empty('Добавьте доходы и расходы, чтобы увидеть график');
+  const maxMonthly=Math.max(1,...monthRows.flatMap(x=>[x.income,x.expense,x.debtReturns]));
+  $('monthlyReport').innerHTML=db.operations.some(o=>['income','expense','debt_return'].includes(o.type))?'<div class="report-legend"><span>Доходы</span><span class="expense-key">Расходы</span><span class="debt-key">Возвраты долгов</span></div>'+monthRows.map(m=>'<div class="report-month"><div class="report-month-title">'+safe(m.label)+'</div><div class="report-line"><span>Доходы</span><div class="report-track"><div class="report-fill report-income" style="width:'+(m.income/maxMonthly*100)+'%"></div></div><b>'+money(m.income)+'</b></div><div class="report-line"><span>Расходы</span><div class="report-track"><div class="report-fill report-expense" style="width:'+(m.expense/maxMonthly*100)+'%"></div></div><b>'+money(m.expense)+'</b></div><div class="report-line"><span>Возвраты</span><div class="report-track"><div class="report-fill report-debt" style="width:'+(m.debtReturns/maxMonthly*100)+'%"></div></div><b>'+money(m.debtReturns)+'</b></div></div>').join(''):empty('Добавьте доходы и расходы, чтобы увидеть график');
   const cats={};
   selected.filter(o=>o.type==='expense').forEach(o=>{
    const parts=String(o.category||'Без категории').split(' / ');
