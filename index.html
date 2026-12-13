@@ -594,7 +594,7 @@ function addBudget(){
   const period=val('budgetPeriod'),category=val('budgetCategory');
   const old=db.budgets.find(b=>b.period===period&&b.category===category);
   if(old){old.amount=amount}
-  else db.budgets.push({id:makeId(),period,category,amount,carry:0});
+  else db.budgets.push({id:makeId(),period,category,amount,carry:0,createdAt:today});
   $('budgetAmount').value='';
   save();
 }
@@ -771,18 +771,34 @@ function toggleShopping(id){
   const item=db.shopping.find(x=>x.id===id);
   if(item){item.done=!item.done;save()}
 }
+function budgetSpentInPeriod(category,start,end){
+  return db.operations.filter(o=>{
+    if(o.type!=='expense'||!o.date||o.date<start||o.date>=end||o.date>today)return false;
+    const name=String(o.category||'');
+    return name===category||name.startsWith(category+' / ');
+  }).reduce((sum,o)=>sum+Number(o.amount||0),0);
+}
 function budgetSpent(b){
   const now=new Date();
-  const category=String(b.category||'');
-  return db.operations.filter(o=>{
-    if(o.type!=='expense'||o.date>today)return false;
-    const operationCategory=String(o.category||'');
-    const belongs=operationCategory===category||operationCategory.startsWith(category+' / ');
-    if(!belongs)return false;
-    const d=new Date(o.date+'T12:00:00');
-    if(b.period==='month')return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();
-    return d.getFullYear()===now.getFullYear();
-  }).reduce((s,o)=>s+Number(o.amount||0),0);
+  const start=b.period==='month'?now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-01':now.getFullYear()+'-01-01';
+  const end=b.period==='month'?new Date(now.getFullYear(),now.getMonth()+1,1).getFullYear()+'-'+String(new Date(now.getFullYear(),now.getMonth()+1,1).getMonth()+1).padStart(2,'0')+'-01':(now.getFullYear()+1)+'-01-01';
+  return budgetSpentInPeriod(String(b.category||''),start,end);
+}
+function budgetCarryForward(b){
+  let carry=Math.max(0,Number(b.carry||0));
+  if(!b.createdAt||!/^(\\d{4})-(\\d{2})-(\\d{2})$/.test(b.createdAt))return carry;
+  const created=new Date(b.createdAt+'T12:00:00'),now=new Date(today+'T12:00:00');
+  let year=created.getFullYear(),month=created.getMonth();
+  const currentYear=now.getFullYear(),currentMonth=now.getMonth();
+  const category=String(b.category||''),monthly=b.period==='month';
+  while(monthly?(year<currentYear||(year===currentYear&&month<currentMonth)):year<currentYear){
+    const start=monthly?year+'-'+String(month+1).padStart(2,'0')+'-01':year+'-01-01';
+    const next=monthly?new Date(year,month+1,1):new Date(year+1,0,1);
+    const end=next.getFullYear()+'-'+String(next.getMonth()+1).padStart(2,'0')+'-'+String(next.getDate()).padStart(2,'0');
+    carry=Math.max(0,Number(b.amount||0)+carry-budgetSpentInPeriod(category,start,end));
+    if(monthly){month++;if(month>11){month=0;year++;}}else year++;
+  }
+  return carry;
 }
 let calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1);
 let calendarSelectedDate=today;
@@ -897,8 +913,8 @@ function render(){
   }).join(''):empty('Операций пока нет');
   $('recentOperations').innerHTML=ops.length?ops.slice(0,5).map(o=>'<div class="item"><div>'+safe(o.category||'Перевод')+'<small>'+(o.date>today?'📅 План · ':'')+safe(o.date)+'</small></div><b>'+money(o.amount)+'</b></div>').join(''):empty('Операций пока нет');
   $('budgetList').innerHTML=db.budgets.length?db.budgets.map(b=>{
-    const spent=budgetSpent(b),left=b.amount+Number(b.carry||0)-spent,pct=Math.min(100,spent/(b.amount+Number(b.carry||0)||1)*100);
-    return '<div class="item"><div style="width:100%"><b>'+safe(b.category)+' · '+(b.period==='month'?'Месяц':'Год')+'</b><small>План: '+money(b.amount)+' · Потрачено: '+money(spent)+' · Остаток: '+money(left)+'</small><div class="progress"><span style="width:'+pct+'%"></span></div></div><button class="danger" onclick="removeItem(\'budgets\',\''+b.id+'\')">Удалить</button></div>';
+    const spent=budgetSpent(b),carry=budgetCarryForward(b),available=Number(b.amount||0)+carry,left=available-spent,pct=Math.min(100,spent/(available||1)*100);
+    return '<div class="item"><div style="width:100%"><b>'+safe(b.category)+' · '+(b.period==='month'?'Месяц':'Год')+'</b><small>План: '+money(b.amount)+' · Перенос остатка: '+money(carry)+' · Потрачено: '+money(spent)+' · Остаток: '+money(left)+'</small><div class="progress"><span style="width:'+pct+'%"></span></div></div><button class="danger" onclick="removeItem(\'budgets\',\''+b.id+'\')">Удалить</button></div>';
   }).join(''):empty('Бюджеты пока не заданы');
   $('debtList').innerHTML=db.debts.length?db.debts.map(d=>'<div class="item"><div><b>'+(d.direction==='theyOwe'?'Мне должны: ':'Я должна: ')+safe(d.person)+'</b><small>Дата: '+safe(d.date)+' · Срок: '+safe(d.due||'не указан')+' · Погашено: '+money(d.paid)+' · Остаток: '+money(Math.max(0,d.amount-d.paid))+'</small><small>'+(d.sourceAccount?'Выдано из: '+safe(db.accounts.find(a=>a.id===d.sourceAccount)?.name||'Счёт')+' · ':'')+'Возврат/оплата через: '+safe(db.accounts.find(a=>a.id===(d.repaymentAccount||db.defaultAccountId))?.name||'Основной счёт')+'</small></div><div><b>'+money(d.amount)+'</b><div class="actions"><button class="secondary" onclick="payDebt(\''+d.id+'\')">'+(d.direction==='theyOwe'?'Зафиксировать возврат':'Зафиксировать платёж')+'</button><button class="secondary" onclick="editDebt(\''+d.id+'\')">Изменить</button><button class="danger" onclick="removeItem(\'debts\',\''+d.id+'\')">Удалить</button></div></div></div>').join(''):empty('Долгов пока нет');
   db.debts.forEach((d,i)=>{
