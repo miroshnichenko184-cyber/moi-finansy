@@ -91,6 +91,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 
 /* Наглядные диаграммы отчётов */
 .chart-column-values{display:flex;flex-direction:column;gap:3px;width:100%;font-size:9px;line-height:1.25;white-space:nowrap;text-align:center}.chart-column{min-width:78px}.chart-columns{display:flex;align-items:flex-end;gap:8px;height:190px;padding:12px 4px 4px;border-bottom:1px solid var(--line);overflow-x:auto}.chart-column{flex:1;min-width:42px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:5px}.chart-column-bars{height:145px;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:3px}.chart-bar{width:35%;min-width:8px;border-radius:6px 6px 0 0}.chart-bar-income{background:#38a879}.chart-bar-expense{background:#df737b}.chart-bar-debt{background:#7198d0}.chart-column small{font-size:10px;text-align:center}.chart-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin:8px 0}.chart-legend span:before{content:'';display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;background:var(--chart-color)}.chart-donut-wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:10px 0}.chart-donut{width:160px;height:160px;max-width:45vw;border-radius:50%;position:relative;flex:none}.chart-donut:after{content:'';position:absolute;inset:30%;border-radius:50%;background:var(--panel,#fff)}.chart-donut-center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;z-index:1;font-size:11px;text-align:center}.chart-donut-legend{flex:1;min-width:130px}.chart-donut-row{display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:12px}.chart-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.category-tree-group{border:1px solid var(--line);border-radius:13px;padding:10px;margin:10px 0;background:#fbfaff}.category-tree-parent{background:#f1edf9;border-radius:10px;padding:9px}.category-tree-children{margin:8px 0 0 14px;padding-left:10px;border-left:2px solid #ded5ee}.category-tree-children .item{background:white}.category-tree-group .item{margin:6px 0}.category-tree-group .actions{justify-content:flex-end}.category-tree-group input,.category-tree-group select{min-width:0}
 </style>
 </head>
 <body>
@@ -363,6 +364,27 @@ let db = JSON.parse(localStorage.getItem('myFinanceData') || '{"accounts":[],"op
 if(!Array.isArray(db.categories)||db.categories.length===0)db.categories=defaultCategories.map(x=>({...x,id:makeId(),active:true}));
 else defaultCategories.forEach(d=>{if(!db.categories.some(x=>x.type===d.type&&x.name===d.name))db.categories.push({...d,id:makeId(),active:true})});
 db.categories.forEach(x=>{if(x.active===undefined)x.active=true;if(!x.icon)x.icon='✨';if(!x.id)x.id=makeId()});
+let categoryStructureUpdated=false;
+const legacyHome=db.categories.find(c=>c.type==='expense'&&c.name==='Дом и быт'&&!c.parentId);
+let homeCategory=db.categories.find(c=>c.type==='expense'&&c.name==='Дом'&&!c.parentId);
+if(legacyHome&&!homeCategory){
+ const oldLabel=categoryLabel(legacyHome);legacyHome.name='Дом';legacyHome.icon='🏠';homeCategory=legacyHome;categoryStructureUpdated=true;
+ ['operations','budgets','payments'].forEach(key=>db[key].forEach(item=>{if(item.category===oldLabel)item.category='Дом';}));
+}
+if(homeCategory){
+ const utilities=db.categories.find(c=>c.type==='expense'&&c.name==='Коммунальные услуги'&&!c.parentId);
+ if(utilities){
+  const oldLabel=categoryLabel(utilities);utilities.parentId=homeCategory.id;categoryStructureUpdated=true;
+  const newLabel=categoryLabel(utilities);
+  ['operations','budgets','payments'].forEach(key=>db[key].forEach(item=>{if(item.category===oldLabel)item.category=newLabel;}));
+ }
+ [['Бытовая техника','🧺'],['Мебель','🛋️'],['Электроника','📺'],['Ремонт','🛠️']].forEach(([name,icon])=>{
+  if(!db.categories.some(c=>c.type==='expense'&&c.parentId===homeCategory.id&&c.name.toLocaleLowerCase('ru-RU')===name.toLocaleLowerCase('ru-RU'))){
+   db.categories.push({id:makeId(),type:'expense',name,icon,parentId:homeCategory.id,active:true});categoryStructureUpdated=true;
+  }
+ });
+}
+if(categoryStructureUpdated)localStorage.setItem('myFinanceData',JSON.stringify(db));
 
 function save(){
   // Денежные записи сохраняются локально; перед записью проверяем структуру и суммы.
@@ -484,7 +506,7 @@ function renderWalletForecast(){
 function categoryMeta(name,type){return db.categories.find(c=>c.name===name&&(!type||c.type===type))||null}
 function renderCategoryOptions(){
  const type=val('opType')||'expense';
- const fill=(id,t)=>{const el=$(id);if(!el)return;const a=db.categories.filter(c=>c.active!==false&&c.type===t);el.innerHTML=a.map(c=>'<option value="'+safe(categoryLabel(c))+'">'+(c.parentId?'　↳ ':'')+safe(c.icon)+' '+safe(categoryLabel(c))+'</option>').join('')||'<option value="">Нет категорий</option>'};
+ const fill=(id,t)=>{const el=$(id);if(!el)return;const a=db.categories.filter(c=>c.active!==false&&c.type===t),parents=a.filter(c=>!c.parentId);el.innerHTML=parents.map(p=>{const children=a.filter(c=>c.parentId===p.id);return '<optgroup label="'+safe(p.icon)+' '+safe(p.name)+'"><option value="'+safe(categoryLabel(p))+'">'+safe(p.icon)+' '+safe(p.name)+' · вся категория</option>'+children.map(c=>'<option value="'+safe(categoryLabel(c))+'">　'+safe(c.icon)+' '+safe(c.name)+'</option>').join('')+'</optgroup>'}).join('')||'<option value="">Нет категорий</option>'};
  fill('opCategory',type);fill('budgetCategory','expense');fill('paymentCategory','expense');fill('homeExpenseCategory','expense');fill('homeIncomeCategory','income');
 }
 function categoryParent(c){return c.parentId?db.categories.find(x=>x.id===c.parentId):null}
@@ -528,13 +550,15 @@ function archiveCategory(id){
  c.active=false;save();
 }
 function renderCategoryEditor(){
- const iconList=["🛒","🥦","🥕","🍎","🍐","🍌","🍇","🍓","🍉","🥑","🍅","🥔","🧅","🧄","🥬","🥒","🌽","🍞","🥐","🥨","🥯","🥞","🧇","🥚","🧀","🥛","🧈","🍗","🥩","🥓","🌭","🍔","🍟","🍕","🥪","🌮","🍣","🐟","🍤","🍰","🍫","🍬","🍯","☕","🫖","🏠","🛋️","🛏️","🪑","🧹","🧽","🧺","🧴","🧻","🪣","🧼","🪟","🚿","🔧","🪛","🛠️","💡","🔌","🚪","🪴","🌷","🌼","🌳","🚗","🚙","🚌","🚕","🚆","🚲","⛽","🅿️","✈️","🚢","🏖️","🏨","🎟️","🎭","🎬","🎮","🎨","🎵","🎧","📚","🎓","💊","🩺","🦷","🏥","🧘","💇","👗","👟","👜","💍","🐾","🐶","🐱","🐕","🐈","👶","👨‍👩‍👧‍👦","❤️","💐","🎁","📱","💻","📺","🌐","📦","🧾","🏦","💳","💵","💰","🪙","📈","🎯","🏆","🔔","🧸","🧳","🕯️","🧯","✨","💼","🏡"];
+ const iconList=["🛒","🥦","🥕","🍎","🍐","🍌","🍇","🍓","🍉","🥑","🍅","🥔","🧅","🧄","🥬","🥒","🌽","🍞","🥐","🥨","🥯","🥞","🧇","🥚","🧀","🥛","🧈","🍗","🥩","🥓","🌭","🍔","🍟","🍕","🥪","🌮","🍣","🐟","🍤","🍰","🍫","🍬","🍯","☕","🫖","🏠","🛋️","🛏️","🪑","🧹","🧽","🧺","🧴","🧻","🪣","🧼","🪟","🚿","🔧","🪛","🛠️","💡","🔌","🚪","🪴","🌷","🌼","🌳","🚗","🚙","🚌","🚕","🚆","🚲","⛽","🅿️","✈️","🚢","🏖️","🏨","🎟️","🎭","🎬","🎮","🎨","🎵","🎧","📚","🎓","💊","🩺","🦷","🏥","🧘","💇","👗","👟","👜","💍","🐾","🐶","🐱","🐕","🐈","👶","👨‍👩‍👧‍👦","❤️","💐","🎁","📱","💻","📺","🌐","📦","🧾","🏦","💳","💵","💰","🪙","📈","🎯","🏆","🔔","🧸","🧳","🕯️","🧯","✨","💼","🏡","🧰","🧱","🪚","🪜","🪠","🛁","🛒","🛍️","🧑‍🍳","🧑‍🔧","🧑‍💻","🧑‍🏫","🧑‍⚕️","🏘️","🏢","🏬","🏪","🏫","🏭","🪞","🖼️","🧊","🪫","🔋","🖨️","⌨️","🖱️","🕹️","📷","🎥","📡","🛰️","🛣️","🚦","🚘","🚜","🛴","🚉","⛴️","🛫","🛬","🏕️","⛺","🏝️","🗺️","🧭","💸","📥","📤","📊","💹","🏅","🎓","🧑‍💼","🧑‍🎓","🌾","🐄","🐓","🧵","🪡","🧶","🧥","👠","🧢","🧦","🪥","🚰","🌱","🌻","🌹","🪻","🎀","🎊","🎉","🧧","🪄"];
+ const selectedIcon=$('newCategoryIcon')?.value||'🛒';
+ $('newCategoryIcon').innerHTML=iconList.map(e=>'<option '+(e===selectedIcon?'selected':'')+'>'+e+'</option>').join('');
  ['expense','income'].forEach(type=>{
   const id=type==='expense'?'expenseCategoryList':'incomeCategoryList';
   const list=db.categories.filter(c=>c.type===type&&c.active!==false);
   const parents=list.filter(c=>!c.parentId),children=list.filter(c=>c.parentId);
   const row=c=>'<div class="item"><div style="display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:7px;flex:1"><b style="grid-column:1/-1;font-size:15px">'+(c.parentId?'↳ ':'')+safe(c.icon)+' '+safe(categoryLabel(c))+'</b><input id="catname_'+c.id+'" value="'+safe(c.name)+'" aria-label="Название категории"><select id="caticon_'+c.id+'" aria-label="Значок">'+iconList.map(e=>'<option '+(c.icon===e?'selected':'')+'>'+e+'</option>').join('')+'</select><select id="catparent_'+c.id+'" aria-label="Главная категория"><option value="">Главная категория</option>'+parents.filter(p=>p.id!==c.id).map(p=>'<option value="'+p.id+'" '+(c.parentId===p.id?'selected':'')+'>'+safe(p.name)+'</option>').join('')+'</select></div><div class="actions"><button class="secondary" onclick="saveCategory(\''+c.id+'\')">Сохранить</button><button class="danger" onclick="archiveCategory(\''+c.id+'\')">Скрыть</button></div></div>';
-  $(id).innerHTML=list.length?parents.map(row).join('')+children.map(row).join(''):empty('Категорий пока нет');
+  $(id).innerHTML=list.length?parents.map(p=>'<div class="category-tree-group"><div class="category-tree-parent">'+row(p)+'</div>'+(children.some(c=>c.parentId===p.id)?'<div class="category-tree-children">'+children.filter(c=>c.parentId===p.id).map(row).join('')+'</div>':'')+'</div>').join('')+list.filter(c=>c.parentId&&!parents.some(p=>p.id===c.parentId)).map(row).join(''):empty('Категорий пока нет');
  });
  updateNewCategoryParents();
  renderCategoryOptions();
