@@ -58,7 +58,6 @@ button.danger{background:#fff0f1;color:var(--red);border:0;border-radius:9px;pad
 .report-legend .expense-key:before{background:#d56b73}.report-legend .debt-key:before{background:#6b91c9}.report-debt{background:#6b91c9}
 .checkline{display:flex;align-items:center;gap:9px}
 .checkline input{width:auto}
-.shop-done{text-decoration:line-through;color:#999}
 footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 
 .home-quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -97,7 +96,7 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <body>
 <header>
 <h1>💜 Мои финансы</h1>
-<p>Личный помощник для учёта денег и покупок</p>
+<p>Личный помощник для учёта доходов, расходов и накоплений</p>
 </header>
 <main>
 <section class="balance">
@@ -119,7 +118,6 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <button data-tab="loans">Кредиты</button>
 <button data-tab="payments">Платежи</button>
 <button data-tab="goals">Цели</button>
-<button data-tab="shopping">Покупки</button>
 <button data-tab="reports">Отчёты</button>
 <button data-tab="categories">Категории</button>
 <button data-tab="backup">Сохранение</button>
@@ -289,17 +287,6 @@ footer{text-align:center;color:#918b9c;font-size:12px;padding:20px}
 <button class="primary" id="addGoal">Добавить цель</button>
 <h3>Мои цели</h3>
 <div id="goalList" class="empty">Целей пока нет</div>
-</section>
-
-<section class="panel" id="shopping">
-<h2>🛒 Список покупок</h2>
-<div class="grid">
-<div class="field"><label>Что купить</label><input id="shopName" placeholder="Например, молоко"></div>
-<div class="field"><label>Количество</label><input id="shopQty" placeholder="Например, 2 шт."></div>
-</div>
-<div class="field"><label>Цена за всё, ₽ (необязательно)</label><input id="shopPrice" type="number" min="0" step="0.01"></div>
-<button class="primary" id="addShopping">Добавить в список</button>
-<div id="shoppingList" class="empty">Список покупок пуст</div>
 </section>
 
 <section class="panel" id="reports">
@@ -732,12 +719,6 @@ function addGoal(){
   ['goalName','goalTarget','goalSaved'].forEach(id=>$(id).value='');
   save();
 }
-function addShopping(){
-  if(!val('shopName'))return alert('Напишите, что нужно купить');
-  db.shopping.push({id:makeId(),name:val('shopName'),qty:val('shopQty')||'1',price:num('shopPrice'),done:false});
-  ['shopName','shopQty','shopPrice'].forEach(id=>$(id).value='');
-  save();
-}
 function removeItem(type,id){
   const item=db[type].find(x=>x.id===id);
   if(!item)return;
@@ -804,10 +785,6 @@ function addToGoal(id){
   if(!Number.isFinite(amount)||amount<=0)return alert('Введите корректную сумму больше нуля.');
   g.saved=Number(g.saved||0)+amount;
   save();
-}
-function toggleShopping(id){
-  const item=db.shopping.find(x=>x.id===id);
-  if(item){item.done=!item.done;save()}
 }
 function budgetSpentInPeriod(category,start,end){
   return db.operations.filter(o=>{
@@ -1032,11 +1009,6 @@ function render(){
     const pct=target>0?Math.min(100,saved/target*100):0;
     return '<div class="item"><div style="width:100%"><b>🎯 '+safe(g.name)+'</b><small>Цель: '+money(target)+' · Накоплено: '+money(saved)+' · Осталось накопить: '+money(remaining)+'</small><div class="progress"><span style="width:'+pct+'%"></span></div><small>Выполнено: '+Math.round(pct)+'%</small>'+(remaining===0?'<small class="income">✓ Цель достигнута!</small>':'')+(goalUsesPiggyBank(g)?'<small>Сумма накоплений берётся со счёта «Кубышка».</small>':'')+'</div><div class="actions">'+(goalUsesPiggyBank(g)?'':'<button class="secondary" onclick="addToGoal(\''+g.id+'\')">Пополнить</button>')+'<button class="danger" onclick="removeItem(\'goals\',\''+g.id+'\')">Удалить</button></div></div>';
   }).join(''):empty('Целей пока нет');
-  const icons={'молоко':'🥛','сыр':'🧀','хлеб':'🍞','яйц':'🥚','мясо':'🥩','рыб':'🐟','яблок':'🍎','банан':'🍌','картоф':'🥔','кофе':'☕','чай':'🍵','вода':'💧','масло':'🧈','овощ':'🥦','фрукт':'🍇'};
-  $('shoppingList').innerHTML=db.shopping.length?db.shopping.map(s=>{
-    const key=s.name.toLowerCase(),emoji=Object.keys(icons).find(k=>key.includes(k));
-    return '<div class="item"><label class="checkline '+(s.done?'shop-done':'')+'"><input type="checkbox" '+(s.done?'checked':'')+' onchange="toggleShopping(\''+s.id+'\')"><span style="font-size:23px">'+(emoji?icons[emoji]:'🛍️')+'</span><span>'+safe(s.name)+'<small>Количество: '+safe(s.qty)+(s.price?' · '+money(s.price):'')+'</small></span></label><button class="danger" onclick="removeItem(\'shopping\',\''+s.id+'\')">Удалить</button></div>';
-  }).join(''):empty('Список покупок пуст');
   const incomeAll=db.operations.filter(o=>o.type==='income'&&o.date<=today).reduce((s,o)=>s+Number(o.amount||0),0);
   const expenseAll=db.operations.filter(o=>o.type==='expense'&&o.date<=today).reduce((s,o)=>s+Number(o.amount||0),0);
   $('allIncome').textContent=money(incomeAll);
@@ -1101,7 +1073,7 @@ $('opType').onchange=renderCategoryOptions;
 $('paymentType').onchange=()=>{$('paymentDebtField').style.display=val('paymentType')==='debt_return'?'block':'none';};
 $('newCategoryType').onchange=updateNewCategoryParents;
 $('addCategory').onclick=addCategory;
-$('clearTestData').onclick=()=>{if(!confirm('Удалить все тестовые счета, операции, бюджеты, долги, кредиты, платежи, цели и покупки? Категории останутся.'))return;['accounts','operations','budgets','debts','loans','payments','goals','shopping'].forEach(k=>db[k]=[]);save();alert('Тестовые данные очищены. Категории сохранены.');};
+$('clearTestData').onclick=()=>{if(!confirm('Удалить все тестовые счета, операции, бюджеты, долги, кредиты, платежи и цели? Категории останутся.'))return;['accounts','operations','budgets','debts','loans','payments','goals'].forEach(k=>db[k]=[]);save();alert('Тестовые данные очищены. Категории сохранены.');};
 $('addOperation').onclick=addOperation;
 $('addAccount').onclick=addAccount;
 $('makeTransfer').onclick=transfer;
@@ -1110,7 +1082,6 @@ $('addDebt').onclick=addDebt;
 $('addLoan').onclick=addLoan;
 $('addPayment').onclick=addPayment;
 $('addGoal').onclick=addGoal;
-$('addShopping').onclick=addShopping;
 $('exportData').onclick=()=>{
   const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -1124,10 +1095,10 @@ $('importData').onclick=()=>{
   reader.onload=()=>{
     try{
       const data=JSON.parse(reader.result);
-      const keys=['accounts','operations','budgets','debts','loans','payments','goals','shopping'];
+      const keys=['accounts','operations','budgets','debts','loans','payments','goals'];
       if(!data||!keys.every(k=>Array.isArray(data[k])))throw new Error();
       if(!confirm('Заменить текущие данные данными из копии?'))return;
-      db=data;if(!Array.isArray(db.categories))db.categories=defaultCategories.map(x=>({...x,id:makeId(),active:true}));save();alert('Данные восстановлены');
+      db=data;if(!Array.isArray(db.shopping))db.shopping=[];if(!Array.isArray(db.categories))db.categories=defaultCategories.map(x=>({...x,id:makeId(),active:true}));save();alert('Данные восстановлены');
     }catch(e){alert('Не удалось прочитать файл резервной копии')}
   };
   reader.readAsText(file);
